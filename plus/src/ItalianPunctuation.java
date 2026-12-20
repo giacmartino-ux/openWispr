@@ -166,7 +166,6 @@ public final class ItalianPunctuation {
         fixed = TIME_RESET.matcher(fixed).replaceAll("$1. $2");
         fixed = join(FALSE_COMMA, fixed);
         fixed = join(p("\\b(in cui|non più così)\\. +([A-ZÀ-Ú])"), fixed);
-        fixed = join(p("\\b(barca)[.?] +([Aa])(?= vela\\b)"), fixed);
         fixed = fixed.replaceAll("(?iu)\\b(per|con|a) grazie(?=,? e poi\\b)", "$1 Grazia");
         fixed = fixed.replaceAll("(?iu)\\bGrazia, e poi\\b", "Grazia e poi");
         fixed = fixed.replaceAll("(?iu)\\bmontebugiana\\b", "Monte Brugiana");

@@ -49,6 +49,8 @@ public final class FormatterCheck {
         test("Forse non ti rendi conto.", fix("Forse non. Ti rendi conto."));
         test("Vanno sottoposti a questo tipo di verifica.", fix("Vanno sottoposti. A questo tipo di verifica."));
         test("Una barca a vela che naviga.", fix("Una barca? A vela che naviga."));
+        test("Un momento in cui le cose cambiano.", fix("Un momento in cui. Le cose cambiano."));
+        test("Il menu per Grazia e poi parto.", fix("Il menu per grazie, e poi parto."));
         test("Che barca? A vela.", fix("Che barca? A vela."));
         test("Cambiamo tema, perché voglio parlarti della barca a vela che ho visto.", fix("Cambiamo tema. Perché voglio parlarti della barca? A vela che ho visto."));
         test("Perché vuoi partire?", fix("Perché vuoi partire?"));
@@ -131,3 +133,4 @@ public final class FormatterCheck {
         System.out.println("OK: " + count + " formatter tests");
     }
 }
+
