@@ -1,0 +1,32 @@
+# OpenWispr Plus — overlay aggiornabile
+Base esaminata: [OpenWispr v1.10.0](https://github.com/RohitAg13/openWispr/tree/v1.10.0), licenza MIT. Questo pacchetto contiene solo le personalizzazioni e il sistema di compilazione: non è un APK e non sostituisce il sorgente originale.
+## Funzioni
+- Continuo: passa il testo come nella versione ufficiale.
+- Frasi: a capo dopo la punteggiatura di fine frase, senza righe vuote; rispetta abbreviazioni comuni, decimali, indirizzi web, elenchi e maiuscole se l'opzione di capitalizzazione è attiva.
+- Paragrafi: conserva gli a capo presenti e crea gruppi quando trova segnali di cambio argomento o quando il testo diventa lungo. È un'euristica, non comprensione semantica garantita.
+- Formattazione finale locale, indipendente dal modello di trascrizione o correzione. Non ripara parole o segni mancanti nel testo riconosciuto.
+- Ripristina la punteggiatura finale nelle modalità Plus quando l'app originale la toglierebbe dalla chat.
+- Categoria generica nelle impostazioni Tone by app. Restano le impostazioni, il dizionario, l'apprendimento e tutti i motori originali perché il resto del sorgente viene mantenuto.
+- L'identificativo Android di produzione è `it.giacmartino.openwispr.plus`. L'anteprima ha il suffisso `.preview`. L'app originale non viene sovrascritta; le sue impostazioni e chiavi non sono migrate automaticamente.
+## Repository
+1. Creare un fork pubblico in GitHub: https://github.com/RohitAg13/openWispr/fork (anche un repository indipendente privato con questo overlay è possibile, senza copiare segreti).
+2. Conservare `apply.py`, `src/`, `tests/`, `LICENSE` e questo README nella directory `plus/` del repository personale.
+3. Caricare il file `.github/workflows/build-plus.yml` già predisposto nel pacchetto. Abilitare Actions se GitHub lo richiede. Non avviare i workflow ufficiali destinati al Play Store.
+4. Nell'Actions selezionare Build OpenWispr Plus, Run workflow. Indicare il tag ufficiale desiderato, la revisione Plus (1–999), e lasciare inizialmente disattivata la firma di produzione. Il workflow scarica il tag, esegue i test, applica le modifiche, compila e verifica l'APK. L'artefatto include il checksum e gli identificativi dei commit.
+5. Se l'overlay segnala un'incompatibilità, non aggirare il controllo: adattare i punti di integrazione alla nuova versione e rieseguire i test. Anche i componenti Android/NDK e le dipendenze devono seguire eventuali aggiornamenti upstream.
+6. Verificare su Samsung l'installazione, autorizzazioni overlay/microfono/accessibilità, dettatura offline con modalità aereo, cloud, tutti i modi di formattazione, dizionario, apprendimento, WhatsApp, email e ChatGPT. Evitare di tenere entrambe le bolle attive.
+## Firma e aggiornamenti stabili
+Una Preview è firmata con una chiave di debug temporanea: potrebbe dover essere disinstallata prima di una nuova preview. NON usarla come installazione definitiva.
+Prima della prima installazione stabile, generare e custodire una chiave di firma Android permanente in un luogo privato e configurare i quattro GitHub Actions secrets: PLUS_KEYSTORE_BASE64, PLUS_KEYSTORE_PASSWORD, PLUS_KEY_ALIAS, PLUS_KEY_PASSWORD. Fare un backup protetto della chiave. Non pubblicarla nei sorgenti o nelle issue. La stessa chiave, lo stesso package ID e un versionCode crescente sono indispensabili per gli aggiornamenti senza perdere dati.
+La chiave API OpenAI (o altra) non serve per compilare o firmare: si inserisce esclusivamente sul dispositivo. Non metterla nei repository o negli artifact.
+Solo dopo il collaudo, creare una release nel proprio repository e allegare l'APK di produzione verificato. GitHub Actions per repository pubblici può essere utilizzato senza costi di minuti standard; la dettatura cloud resta fatturata dal provider, se usata.
+## Verifiche svolte
+- 11 test Java del formatter eseguiti con esito positivo.
+- Punti di integrazione verificati sui sorgenti ufficiali della versione v1.10.0. Applicazione su checkout pulito riuscita; ripetizione su checkout già modificato bloccata.
+- Compilazione Android, verifica delle funzionalità sul dispositivo e firma permanente: non ancora eseguite. L'ambiente di preparazione non dispone dell'SDK Android e il repository personale non è ancora accessibile.
+
+## Profilo iniziale donGi (modificabile)
+- Italiano; Parakeet multilingual per offline sui dispositivi adatti, con Qwen3 0.6B generico per la correzione sui dispositivi di fascia alta.
+- Quando si sceglie OpenAI in Voice & language, il modello iniziale proposto è `gpt-transcribe` (non occorre scriverlo a mano). La chiave viene inserita sul telefono. Le API legacy rimangono selezionabili finché sono disponibili.
+- Medium, creatività 0,2, maiuscole attive, paragrafi, bolla solo sui campi di testo.
+- La trascrizione cloud è opzionale: non vengono inviate registrazioni senza aver selezionato un fornitore cloud e configurato la chiave.
