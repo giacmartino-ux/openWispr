@@ -15,8 +15,8 @@ on:
         description: Plus revision within that upstream version (1–999)
         default: "4"
         required: true
-      signed:
-        description: Build production APK with the permanent signing key
+      preview:
+        description: Build temporary debug preview (not for permanent installation)
         type: boolean
         default: false
 
@@ -64,7 +64,7 @@ jobs:
         run: |
           python3 plus/apply.py upstream --revision "$REVISION"
       - name: Set preview package ID
-        if: ${{ !inputs.signed }}
+        if: ${{ inputs.preview }}
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -91,48 +91,69 @@ jobs:
         working-directory: upstream/android
         run: ./gradlew :app:testDebugUnitTest --no-daemon
       - name: Build preview APK
-        if: ${{ !inputs.signed }}
+        if: ${{ inputs.preview }}
         working-directory: upstream/android
         run: ./gradlew :app:assembleDebug --no-daemon
-      - name: Build production APK
-        if: ${{ inputs.signed || false }}
+      - name: Build production APK (permanent key or unsigned for offline signing)
+        if: ${{ !inputs.preview }}
         working-directory: upstream/android
         env:
-          KEYSTORE_B64: ${{ secrets.PLUS_KEYSTORE_BASE64 }}
-          OPENWISPR_KEYSTORE_PASSWORD: ${{ secrets.PLUS_KEYSTORE_PASSWORD }}
-          OPENWISPR_KEY_ALIAS: ${{ secrets.PLUS_KEY_ALIAS }}
-          OPENWISPR_KEY_PASSWORD: ${{ secrets.PLUS_KEY_PASSWORD }}
+          PLUS_SIGNING_BUNDLE: ${{ secrets.PLUS_SIGNING_BUNDLE }}
         run: |
           set -euo pipefail
-          test -n "$KEYSTORE_B64"
-          test -n "$OPENWISPR_KEYSTORE_PASSWORD"
-          test -n "$OPENWISPR_KEY_ALIAS"
-          test -n "$OPENWISPR_KEY_PASSWORD"
-          export OPENWISPR_KEYSTORE_FILE="$RUNNER_TEMP/plus-signing.jks"
-          trap 'rm -f "$OPENWISPR_KEYSTORE_FILE"' EXIT
-          umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$OPENWISPR_KEYSTORE_FILE"
-          unset KEYSTORE_B64
-          ./gradlew :app:assembleRelease --no-daemon
+          python3 - <<'PY'
+          import base64, json, os, pathlib, subprocess, tempfile
+          secret = os.environ.pop("PLUS_SIGNING_BUNDLE", "")
+          if not secret:
+              # Never use an ephemeral key for the stable package.
+              subprocess.run(["./gradlew", ":app:assembleRelease", "--no-daemon"], check=True)
+          else:
+              val = json.loads(secret)
+              assert val["certificateSha256"] == "fd669c24b5919237c32b4710ef774d6f0af32c75a0bce5310b2e0302f2a51d0d"
+              pw, alias = val["password"], val["alias"]
+              assert pw and alias and "\n" not in pw and "\r" not in pw
+              print("::add-mask::" + pw, flush=True)
+              with tempfile.TemporaryDirectory() as work:
+                  key = pathlib.Path(work) / "signing.p12"
+                  key.write_bytes(base64.b64decode(val["keystore"], validate=True))
+                  key.chmod(0o600)
+                  env = os.environ.copy()
+                  env.update(OPENWISPR_KEYSTORE_FILE=str(key),
+                      OPENWISPR_KEYSTORE_PASSWORD=pw, OPENWISPR_KEY_ALIAS=alias,
+                      OPENWISPR_KEY_PASSWORD=pw)
+                  subprocess.run(["./gradlew", ":app:assembleRelease", "--no-daemon"], env=env, check=True)
+          PY
       - name: Verify APK and create artifact
         env:
-          SIGNED: ${{ inputs.signed || false }}
+          PREVIEW: ${{ inputs.preview || false }}
           TAG: ${{ inputs.upstream_tag || 'v1.10.0' }}
           REVISION: ${{ inputs.revision || '4' }}
         run: |
           set -euo pipefail
           mkdir -p output
-          if [[ "$SIGNED" == "true" ]]; then
-            source=upstream/android/app/build/outputs/apk/release/app-release.apk
-            filename="OpenWispr-Plus-${TAG}-${REVISION}.apk"
-          else
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          if [[ "$PREVIEW" == "true" ]]; then
             source=upstream/android/app/build/outputs/apk/debug/app-debug.apk
             filename="OpenWispr-Plus-${TAG}-${REVISION}-preview.apk"
+            cp "$source" "output/$filename"
+            "$TOOLS/apksigner" verify --verbose --print-certs "output/$filename"
+          elif [[ -f upstream/android/app/build/outputs/apk/release/app-release.apk ]]; then
+            source=upstream/android/app/build/outputs/apk/release/app-release.apk
+            filename="OpenWispr-Plus-${TAG}-${REVISION}.apk"
+            cp "$source" "output/$filename"
+            "$TOOLS/apksigner" verify --verbose --print-certs "output/$filename" | tee /tmp/plus-cert.txt
+            grep -F 'certificate SHA-256 digest: fd669c24b5919237c32b4710ef774d6f0af32c75a0bce5310b2e0302f2a51d0d' /tmp/plus-cert.txt
+          else
+            source=upstream/android/app/build/outputs/apk/release/app-release-unsigned.apk
+            filename="OpenWispr-Plus-${TAG}-${REVISION}-unsigned.apk"
+            cp "$source" "output/$filename"
+            # Official Android SDK binaries for offline signing. NO secret is uploaded.
+            cp "$TOOLS/lib/apksigner.jar" output/
+            cp "$TOOLS/zipalign" "$TOOLS/aapt2" output/
+            echo 'Unsigned production package; do not install until signed with the permanent key.'
           fi
-          cp "$source" "output/$filename"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "output/$filename"
           cp upstream-commit.txt plus-commit.txt output/
-          (cd output && sha256sum "$filename" > SHA256SUMS)
+          (cd output && sha256sum * > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: OpenWispr-Plus-${{ inputs.upstream_tag || 'v1.10.0' }}-${{ inputs.revision || '4' }}
