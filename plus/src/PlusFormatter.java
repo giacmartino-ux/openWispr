@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.HashSet;
 import java.util.Arrays;
 import java.util.regex.Pattern;
+import java.util.regex.Matcher;
 
 /** Formatting only: never calls a model, never deletes spoken words, never touches code. */
 public final class PlusFormatter {
@@ -29,9 +30,64 @@ public final class PlusFormatter {
     private static final Pattern WORDS = Pattern.compile("\\s+");
     private static final Pattern LIST = Pattern.compile("^\\s*(?:[-*•]\\s+|\\d+[.)]\\s+)");
 
+    // Only standalone, punctuation-delimited editing commands. Never replace "l'a capo",
+    // "andare a capo", "si va a capo", quoted mentions or words inside a sentence.
+    private static final Pattern BREAK_COMMAND = Pattern.compile(
+        "(^[ \t]*|[.!?;:,][ \t]*|\\n[ \t]*)(?:a[ \t]+capo|accapo|la[ \t]+capo|"
+        + "vai[ \t]+(?:a[ \t]+capo|accapo)|nuov[oa][ \t]+(?:paragrafo|riga))"
+        + "(?=[ \t]*(?:[.!?;:,]|\\n|$))[ \t]*(?:[.!?;:,]+)?[ \t]*",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    public static String spokenBreaks(String input, boolean enabled, boolean codeContext) {
+        if (input == null || input.isEmpty() || !enabled || codeContext) return input;
+        String text = input.replace("\r\n", "\n").replace('\r', '\n');
+        boolean applied = false;
+        // A second pass also handles two consecutive commands that shared a separator.
+        for (int pass = 0; pass < 100; pass++) {
+            Matcher matcher = BREAK_COMMAND.matcher(text);
+            StringBuffer out = new StringBuffer();
+            boolean changed = false;
+            while (matcher.find()) {
+                changed = true;
+                String prefix = matcher.group(1).trim();
+                String keep = prefix.matches("[.!?]") ? prefix : "";
+                matcher.appendReplacement(out, Matcher.quoteReplacement(keep + "\n"));
+            }
+            if (!changed) return !applied ? input : (text.trim().isEmpty() ? "\n" : text);
+            applied = true;
+            matcher.appendTail(out);
+            text = out.toString();
+        }
+        return text;
+    }
+
+    /** Narrow, context-bound repair for the specific recurring Italian recognition error. */
+    private static final Pattern BREAK_NOUN = Pattern.compile(
+        "\\bla[ \t]+capo(?=[ \t]+(?:regolare|automatico|corretto|manuale|effettivo)\\b)",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    public static String fixItalianBreakNoun(String input) {
+        if (input == null || input.isEmpty()) return input;
+        Matcher m = BREAK_NOUN.matcher(input);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            String replacement = Character.isUpperCase(m.group().charAt(0)) ? "L'a capo" : "l'a capo";
+            m.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
     public static String format(String input, FormattingMode mode, boolean capitalize, boolean codeContext) {
+        return format(input, mode, capitalize, codeContext, 3);
+    }
+
+    public static String format(String input, FormattingMode mode, boolean capitalize, boolean codeContext, int maxSentences) {
         if (input == null || input.trim().isEmpty() || mode == null || mode == FormattingMode.ORIGINAL || codeContext)
             return input;
+        int target = Math.max(2, Math.min(4, maxSentences));
+        boolean trailingBreak = input.endsWith("\n") || input.endsWith("\r");
+        boolean leadingBreak = input.startsWith("\n") || input.startsWith("\r");
         List<String> lines = new ArrayList<>();
         // Respect existing layout, including lists, and avoid blank lines in the new modes.
         for (String line : input.split("\\r\\n|[\\n\\r\\u0085\\u2028\\u2029]", -1)) {
@@ -47,18 +103,35 @@ public final class PlusFormatter {
                     String sentence = capitalize ? sentenceCase(raw) : raw;
                     int nextWords = wordCount(sentence);
                     boolean newTopic = SHIFT.matcher(sentence).find();
-                    boolean lengthBreak = count >= 4 || (count >= 2 && words + nextWords > 65);
-                    if (paragraph.length() > 0 && (newTopic || lengthBreak)) {
+                    boolean question = nextWords <= 15 && endsWithQuestion(sentence);
+                    boolean lengthBreak = count >= target || (count >= 2 && words + nextWords > 45);
+                    if (paragraph.length() > 0 && (newTopic || lengthBreak || question)) {
                         lines.add(paragraph.toString());
                         paragraph.setLength(0); count = 0; words = 0;
                     }
                     if (paragraph.length() > 0) paragraph.append(' ');
                     paragraph.append(sentence); count++; words += nextWords;
+                    if (question) {
+                        lines.add(paragraph.toString());
+                        paragraph.setLength(0); count = 0; words = 0;
+                    }
                 }
                 if (paragraph.length() > 0) lines.add(paragraph.toString());
             }
         }
-        return String.join("\n", lines);
+        String result = String.join("\n", lines);
+        if (result.isEmpty()) return input;
+        return (leadingBreak ? "\n" : "") + result + (trailingBreak ? "\n" : "");
+    }
+
+    private static boolean endsWithQuestion(String s) {
+        int i = s.length() - 1;
+        while (i >= 0 && "\"'’”»)]}".indexOf(s.charAt(i)) >= 0) i--;
+        while (i >= 0 && ".?!…".indexOf(s.charAt(i)) >= 0) {
+            if (s.charAt(i) == '?') return true;
+            i--;
+        }
+        return false;
     }
 
     private static int wordCount(String s) {
