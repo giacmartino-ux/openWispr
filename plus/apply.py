@@ -315,6 +315,18 @@ try:
             } ?: rawText''')
     replace(review, 'if (text.isBlank()) { error = "Nothing to insert. Try again."; stage = Stage.ERROR; return }',
         'if (text.isBlank() && text != "\\n") { error = "Nothing to insert. Try again."; stage = Stage.ERROR; return }')
+    # Revision 4: portable UI and privacy preferences, without pruning existing audio during restore.
+    pending = java / "PendingAudio.kt"
+    replace(pending, 'fun setKeepDays(c: Context, days: Int) {',
+        'fun setKeepDays(c: Context, days: Int, pruneNow: Boolean = true) {')
+    replace(pending, 'prefs(c).edit().putInt("keepDays", days).apply()\n        prune(c)',
+        'prefs(c).edit().putInt("keepDays", days).apply()\n        if (pruneNow) prune(c)')
+    replace(ui, '        loaded = true',
+        '''        keepHistory = DictationHistory.keepHistory(context)
+        audioKeepDays = PendingAudio.keepDays(context)
+        bubbleScale = BubblePrefs.scale(context); bubbleOpacity = BubblePrefs.opacity(context)
+        bubbleOn = BubbleService.isRunning || BubblePrefs.enabled(context)
+        loaded = true''')
     tone = java / "AppToneActivity.kt"
     replace(tone, '        AppContext.Category.SOCIAL, AppContext.Category.NOTES,',
         '        AppContext.Category.SOCIAL, AppContext.Category.NOTES,\n        AppContext.Category.GENERIC,')
