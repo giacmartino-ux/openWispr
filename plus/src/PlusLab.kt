@@ -242,6 +242,25 @@ internal object PlusLab {
         return
     }
     val pending=rows.filter{(id,r)->PlusLab.pending(c,id,r)}
+    val reviewed=rows.filter{PlusArchive.reviewed(it.second)}
+    val selected=reviewed.filter{PlusArchive.include(it.second)}
+    val eligible=selected.filter{PlusLab.eligible(it.second)}
+    val receipts=reviewed.filter{PlusArchive.exported(it.second)}
+    fun hasResult(r:JSONObject,mode:String):Boolean =
+        r.optJSONObject("labResults")?.optString(mode)?.isNotBlank()==true ||
+            r.optJSONObject("labScores")?.has(mode)==true
+    val hybrid=reviewed.count{hasResult(it.second,"ibrida")}
+    val online=reviewed.count{hasResult(it.second,"online")}
+    val triples=reviewed.count{(_,r)->listOf("offline","ibrida","online").all{hasResult(r,it)}}
+    val toSend=pending.count{(id,r)->PlusLab.needsAudio(c,id,r) &&
+        r.optJSONObject("labResults")?.has("online")!=true &&
+        r.optJSONObject("labUsage")?.optString("transcript").isNullOrBlank()}
+    val audioPresent=selected.count{(id,_)->PlusArchive.audio(c,id).isFile}
+    Text("${reviewed.size} revisionate · ${receipts.size} già esportate · ${selected.size} da esportare")
+    Text("Risultati conservati: $hybrid ibridi · $online online · $triples confronti completi a tre")
+    Text("${pending.size} confronti da completare · $audioPresent registrazioni presenti tra le selezionate · $toSend audio da inviare a Groq")
+    val excluded=selected.size-eligible.size
+    if(excluded>0) Text("$excluded prove selezionate non idonee al laboratorio (profilo non offline, dati mancanti o laboratorio escluso). Le correzioni restano esportabili.")
     var report by remember { mutableStateOf("") }
     LaunchedEffect(rows) {report=withContext(Dispatchers.Default){PlusLab.summary(rows.map{it.second})}}
     if(report.isNotBlank()) {
