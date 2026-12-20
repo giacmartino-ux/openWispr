@@ -118,6 +118,145 @@ try:
                             }
                             Divider()
                             NavRow("Style memory", "On-device examples · never uploaded")''')
+    # Independent provider profiles. Legacy single-field settings migrate only to their own provider.
+    replace(settings, '    val parakeetHotwordsExperimental: Boolean = false,',
+        '''    val parakeetHotwordsExperimental: Boolean = false,
+    val sttProfiles: Map<String, SttProfile> = emptyMap(),
+    val paragraphMaxSentences: Int = 3,
+    val spokenBreakCommands: Boolean = true,''')
+    replace(settings, 'import androidx.datastore.preferences.core.stringPreferencesKey',
+        'import androidx.datastore.preferences.core.stringPreferencesKey\nimport androidx.datastore.preferences.core.intPreferencesKey')
+    replace(settings, '        val STT_MODEL = stringPreferencesKey("sttModel")',
+        '''        val STT_MODEL = stringPreferencesKey("sttModel")
+        val STT_PROFILES = stringPreferencesKey("plusSttProfiles")
+        val PARAGRAPH_MAX = intPreferencesKey("plusParagraphMax")
+        val SPOKEN_BREAKS = booleanPreferencesKey("plusSpokenBreaks")''')
+    replace(settings, '        val defaults = Settings(sttLanguage = "it", polishLevel = PolishLevel.MEDIUM, formattingMode = FormattingMode.PARAGRAPHS)\n        Settings(',
+        '''        val defaults = Settings(sttLanguage = "it", polishLevel = PolishLevel.MEDIUM, formattingMode = FormattingMode.PARAGRAPHS)
+        val activeProvider = p[Keys.STT_PROVIDER]?.takeIf { SttProfiles.isKnown(it) } ?: defaults.sttProvider
+        val language = DictationLanguage.normalize(p[Keys.STT_LANGUAGE] ?: defaults.sttLanguage)
+        val profiles = SttProfiles.load(p[Keys.STT_PROFILES], activeProvider,
+            SttProfile(p[Keys.STT_MODEL].orEmpty(), p[Keys.STT_KEY].orEmpty(), p[Keys.STT_ENDPOINT].orEmpty()), language)
+        val active = SttProfiles.select(profiles, activeProvider, language)
+        Settings(''')
+    replace(settings, '''            sttProvider = p[Keys.STT_PROVIDER] ?: defaults.sttProvider,
+            sttEndpoint = p[Keys.STT_ENDPOINT] ?: defaults.sttEndpoint,
+            sttKey = p[Keys.STT_KEY] ?: defaults.sttKey,
+            sttModel = p[Keys.STT_MODEL] ?: defaults.sttModel,
+            sttLanguage = DictationLanguage.normalize(p[Keys.STT_LANGUAGE] ?: defaults.sttLanguage),''',
+        '''            sttProvider = activeProvider, sttEndpoint = active.endpoint, sttKey = active.key,
+            sttModel = active.model, sttLanguage = language, sttProfiles = profiles,
+            paragraphMaxSentences = (p[Keys.PARAGRAPH_MAX] ?: defaults.paragraphMaxSentences).coerceIn(2, 4),
+            spokenBreakCommands = p[Keys.SPOKEN_BREAKS] ?: defaults.spokenBreakCommands,''')
+    replace(settings, '''            p[Keys.STT_PROVIDER] = s.sttProvider
+            p[Keys.STT_ENDPOINT] = s.sttEndpoint
+            p[Keys.STT_KEY] = s.sttKey
+            p[Keys.STT_MODEL] = s.sttModel''',
+        '''            val active = SttProfiles.normalize(s.sttProvider, SttProfile(s.sttModel, s.sttKey, s.sttEndpoint), s.sttLanguage)
+            val profiles = SttProfiles.remember(s.sttProfiles, s.sttProvider, active, s.sttLanguage)
+            p[Keys.STT_PROVIDER] = s.sttProvider
+            p[Keys.STT_ENDPOINT] = active.endpoint
+            p[Keys.STT_KEY] = active.key
+            p[Keys.STT_MODEL] = active.model
+            p[Keys.STT_PROFILES] = SttProfiles.encode(profiles)
+            p[Keys.PARAGRAPH_MAX] = s.paragraphMaxSentences.coerceIn(2, 4)
+            p[Keys.SPOKEN_BREAKS] = s.spokenBreakCommands''')
+    replace(settings, '''        get() = sttModel.trim().ifEmpty {
+            Defaults.STT_PROVIDERS[sttProvider]?.defaultModel.orEmpty()
+        }''',
+        '''        get() = SttProfiles.normalize(sttProvider, SttProfile(sttModel, sttKey, sttEndpoint), sttLanguage).model''')
+    # Also handle requests made by a legacy direct Settings instance with conflicting model IDs.
+    replace(engine, 'if (settings.sttProvider == "openai" && model == "gpt-transcribe")',
+        'if ((settings.sttProvider == "openai" || url.trimEnd(\'/\') == "https://api.openai.com/v1/audio/transcriptions") && model == "gpt-transcribe")')
+    replace(engine, 'else if (settings.sttProvider == "openai")',
+        'else if (settings.sttProvider == "openai" || url.trimEnd(\'/\') == "https://api.openai.com/v1/audio/transcriptions")')
+    replace(engine, 'throw IllegalStateException("STT ${res.code}: ${text.take(300).ifEmpty { res.message }}")',
+        '''val safe = if (settings.sttKey.isNotBlank()) text.replace(settings.sttKey, "[redacted]") else text
+                throw IllegalStateException("STT ${res.code}: ${safe.take(300).ifEmpty { res.message }}")''')
+    # Settings screen: snapshot the currently selected profile before switching providers.
+    replace(ui, '    var sttModel by remember { mutableStateOf("") }',
+        '''    var sttModel by remember { mutableStateOf("") }
+    var sttProfiles by remember { mutableStateOf<Map<String, SttProfile>>(emptyMap()) }
+    var paragraphMaxSentences by remember { mutableStateOf(3) }
+    var spokenBreakCommands by remember { mutableStateOf(true) }''')
+    replace(ui, '        sttProvider = s.sttProvider; sttEndpoint = s.sttEndpoint; sttKey = s.sttKey; sttModel = s.sttModel',
+        '''        sttProvider = s.sttProvider; sttEndpoint = s.sttEndpoint; sttKey = s.sttKey; sttModel = s.sttModel
+        sttProfiles = s.sttProfiles; paragraphMaxSentences = s.paragraphMaxSentences
+        spokenBreakCommands = s.spokenBreakCommands''')
+    replace(ui, '        sttModel = sttModel.trim(), sttLanguage = sttLanguage, defaultMode = defaultMode,',
+        '''        sttModel = sttModel.trim(), sttLanguage = sttLanguage, defaultMode = defaultMode,
+        sttProfiles = SttProfiles.remember(sttProfiles, sttProvider, SttProfile(sttModel, sttKey, sttEndpoint), sttLanguage),
+        paragraphMaxSentences = paragraphMaxSentences, spokenBreakCommands = spokenBreakCommands,''')
+    replace(ui, '''    fun persist() = launch {
+        repo.save(snapshot())
+        BubbleService.instance?.refreshGating()
+    }''',
+        '''    fun persist() {
+        val saved = snapshot()
+        launch {
+            repo.save(saved)
+            BubbleService.instance?.refreshGating()
+        }
+    }
+
+    fun selectStt(next: String) {
+        if (next == sttProvider) return
+        sttProfiles = SttProfiles.remember(sttProfiles, sttProvider, SttProfile(sttModel, sttKey, sttEndpoint), sttLanguage)
+        val profile = SttProfiles.select(sttProfiles, next, sttLanguage)
+        sttProvider = next
+        sttModel = profile.model; sttKey = profile.key; sttEndpoint = profile.endpoint
+        persist()
+    }''')
+    replace(ui, '                sttModel = id; dlId = null; modelsRev++; persist()',
+        '''                if (sttProvider == "local") sttModel = id
+                else sttProfiles = SttProfiles.remember(sttProfiles, "local", SttProfile(id), sttLanguage)
+                dlId = null; modelsRev++; persist()''')
+    replace(ui, 'if (!DictationLanguage.isEnglish(code) && OnDeviceStt.isParakeet(OnDeviceStt.resolveModel(sttModel)))',
+        'if (sttProvider == "local" && OnDeviceStt.isParakeet(OnDeviceStt.resolveModel(sttModel)))')
+    replace(ui, '''                                    onSelect = {
+                                        sttProvider = it
+                                        if (it != "custom" && it != "local") {
+                                            val d = Defaults.STT_PROVIDERS[it]?.defaultModel.orEmpty()
+                                            if (d.isNotEmpty()) sttModel = d
+                                        }
+                                        persist()
+                                    },''', '                                    onSelect = { selectStt(it) },')
+    replace(ui, '}) { sttProvider = "local"; persist() }', '}) { selectStt("local") }')
+    replace(ui, '''                                        KeyField(sttEndpoint, "Transcription endpoint URL") { sttEndpoint = it; persist() }
+                                        Spacer(Modifier.height(10.dp))
+                                        KeyField(sttModel, "Model id") { sttModel = it; persist() }
+                                    }
+                                    Spacer(Modifier.height(10.dp))''',
+        '''                                        KeyField(sttEndpoint, "Transcription endpoint URL") { sttEndpoint = it; persist() }
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    Label("Modello vocale")
+                                    KeyField(sttModel, Defaults.STT_PROVIDERS[sttProvider]?.defaultModel ?: "Model id") { sttModel = it; persist() }
+                                    Text("Le impostazioni di ogni motore vengono salvate separatamente.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.height(10.dp))''')
+    replace(ui, 'KeyField(sttKey, Defaults.STT_PROVIDERS[sttProvider]?.let { keyPlaceholder(sttProvider) } ?: "key")',
+        'KeyField(sttKey, Defaults.STT_PROVIDERS[sttProvider]?.let { keyPlaceholder(sttProvider) } ?: "key", secret = true)')
+    replace(ui, 'KeyField(apiKey, "API key")', 'KeyField(apiKey, "API key", secret = true)')
+    replace(ui, 'private fun KeyField(value: String, placeholder: String, onChange: (String) -> Unit)',
+        'private fun KeyField(value: String, placeholder: String, secret: Boolean = false, onChange: (String) -> Unit)')
+    replace(ui, '            value = value, onValueChange = onChange, singleLine = true,',
+        '''            value = value, onValueChange = onChange, singleLine = true,
+            visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (secret) androidx.compose.ui.text.input.KeyboardType.Password else androidx.compose.ui.text.input.KeyboardType.Text),''')
+    replace(ui, '                                Text(formattingMode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)',
+        '''                                Text(formattingMode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (formattingMode == FormattingMode.PARAGRAPHS) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Label("Frasi per paragrafo (massimo)")
+                                    Segment(options = listOf("2" to "2", "3" to "3", "4" to "4"),
+                                        selected = paragraphMaxSentences.toString(),
+                                        onSelect = { paragraphMaxSentences = it.toInt(); persist() })
+                                }
+                                if (formattingMode != FormattingMode.ORIGINAL) {
+                                    Spacer(Modifier.height(10.dp))
+                                    ToggleRowBare("Comandi vocali a capo", spokenBreakCommands) { spokenBreakCommands = it; persist() }
+                                    Text("In italiano: pronuncia A capo, Nuova riga o Nuovo paragrafo come comando separato. Per proteggere gli a capo espliciti, queste dettature non vengono riscritte dal modello AI.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }''')
     manifest = root / "android/app/src/main/AndroidManifest.xml"
     replace(manifest, '        <activity\n            android:name=".StyleMemoryActivity"',
         '''        <activity
@@ -150,6 +289,32 @@ try:
         'if (englishOnlyCleanup && s.formattingMode == FormattingMode.ORIGINAL) dropChatTerminalPeriod(cleaned0, category) else cleaned0')
     replace(review, 'toReview(dropChatTerminalPeriod(polished, category))',
         'toReview(if (s.formattingMode == FormattingMode.ORIGINAL) dropChatTerminalPeriod(polished, category) else polished)')
+    replace(controller, '        val cleaned = clean(settings, spoken, isCode)',
+        '''        val cleaned = clean(settings, spoken, isCode)
+        val explicit = PlusFormatter.spokenBreaks(cleaned,
+            settings.spokenBreakCommands && settings.sttLanguage == "it" && settings.formattingMode != FormattingMode.ORIGINAL, isCode)
+        if (explicit != cleaned) {
+            emit(settings, explicit)
+            return
+        }''')
+    replace(controller, '        if (text.isBlank()) {\n            // A blank result',
+        '        if (text.isBlank() && text != "\\n") {\n            // A blank result')
+    replace(controller, 'text = PlusFormatter.format(text, settings.formattingMode, settings.autoCapitalize, category == AppContext.Category.CODE),',
+        '''text = PlusFormatter.format(
+                    if (settings.sttLanguage == "it" && settings.formattingMode != FormattingMode.ORIGINAL && category != AppContext.Category.CODE) PlusFormatter.fixItalianBreakNoun(text) else text,
+                    settings.formattingMode, settings.autoCapitalize, category == AppContext.Category.CODE, settings.paragraphMaxSentences),''')
+    replace(review, '            val cleaned = if (englishOnlyCleanup && s.formattingMode == FormattingMode.ORIGINAL) dropChatTerminalPeriod(cleaned0, category) else cleaned0',
+        '''            val cleaned = if (englishOnlyCleanup && s.formattingMode == FormattingMode.ORIGINAL) dropChatTerminalPeriod(cleaned0, category) else cleaned0
+            val explicit = PlusFormatter.spokenBreaks(cleaned,
+                s.spokenBreakCommands && s.sttLanguage == "it" && s.formattingMode != FormattingMode.ORIGINAL, isCode)
+            if (explicit != cleaned) { toReview(explicit); return }''')
+    replace(review, '            val text = settings?.let { PlusFormatter.format(rawText, it.formattingMode, it.autoCapitalize, dictationCategory == AppContext.Category.CODE) } ?: rawText',
+        '''            val text = settings?.let {
+                val fixed = if (it.sttLanguage == "it" && it.formattingMode != FormattingMode.ORIGINAL && dictationCategory != AppContext.Category.CODE) PlusFormatter.fixItalianBreakNoun(rawText) else rawText
+                PlusFormatter.format(fixed, it.formattingMode, it.autoCapitalize, dictationCategory == AppContext.Category.CODE, it.paragraphMaxSentences)
+            } ?: rawText''')
+    replace(review, 'if (text.isBlank()) { error = "Nothing to insert. Try again."; stage = Stage.ERROR; return }',
+        'if (text.isBlank() && text != "\\n") { error = "Nothing to insert. Try again."; stage = Stage.ERROR; return }')
     tone = java / "AppToneActivity.kt"
     replace(tone, '        AppContext.Category.SOCIAL, AppContext.Category.NOTES,',
         '        AppContext.Category.SOCIAL, AppContext.Category.NOTES,\n        AppContext.Category.GENERIC,')
