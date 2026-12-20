@@ -8,7 +8,9 @@ import org.junit.Test
 class PlusBackupCodecTest {
     @Test fun backupRoundTripAndSecretsOmitted() {
         val prefs = JSONObject().put("sttLanguage", "it").put("formattingMode", "paragraphs")
-            .put("temperature", 0.2).put("apiKey", "secret123").put("sttKey", "secret456")
+            .put("temperature", 0.2).put("paragraphMaxSentences", 2).put("spokenBreakCommands", true)
+            .put("sttModels", JSONObject().put("local", "parakeet-ml").put("openai", "gpt-transcribe").put("apiKey", "secret-model"))
+            .put("apiKey", "secret123").put("sttKey", "secret456")
             .put("customEndpoint", "https://private.example/?key=secret789")
         val data = PlusBackupCodec.Data(
             vocab = listOf(VocabEntry("Giacomo Martino", listOf("Giaco Martino"), source = "manual",
@@ -19,13 +21,16 @@ class PlusBackupCodecTest {
         )
         val encoded = PlusBackupCodec.encode(data)
         assertFalse(encoded.contains("secret123")); assertFalse(encoded.contains("secret456"))
-        assertFalse(encoded.contains("secret789"))
+        assertFalse(encoded.contains("secret789")); assertFalse(encoded.contains("secret-model"))
         val decoded = PlusBackupCodec.decode(encoded)
         assertEquals(data.vocab, decoded.vocab); assertEquals(data.tones, decoded.tones)
         assertEquals(data.samples, decoded.samples)
         assertEquals("it", decoded.settings!!.getString("sttLanguage"))
         assertEquals("paragraphs", decoded.settings.getString("formattingMode"))
         assertFalse(decoded.settings.has("apiKey"))
+        assertEquals(2, decoded.settings.getInt("paragraphMaxSentences"))
+        assertTrue(decoded.settings.getBoolean("spokenBreakCommands"))
+        assertEquals("parakeet-ml", decoded.settings.getJSONObject("sttModels").getString("local"))
     }
 
     @Test fun legacyShareMultipleLinesAndRecoveredWords() {
