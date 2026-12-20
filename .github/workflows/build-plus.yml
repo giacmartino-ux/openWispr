@@ -1,0 +1,134 @@
+name: Build OpenWispr Plus
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_tag:
+        description: Official upstream version tag
+        default: v1.10.0
+        required: true
+      revision:
+        description: Plus revision within that upstream version (1–999)
+        default: "1"
+        required: true
+      signed:
+        description: Build production APK with the permanent signing key
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Validate inputs
+        env:
+          TAG: ${{ inputs.upstream_tag }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$REVISION" =~ ^[1-9][0-9]{0,2}$ ]]
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: RohitAg13/openWispr
+          ref: refs/tags/${{ inputs.upstream_tag }}
+          path: upstream
+          persist-credentials: false
+          submodules: recursive
+      - name: Record source version
+        run: |
+          git rev-parse HEAD > plus-commit.txt
+          git -C upstream rev-parse HEAD > upstream-commit.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Test formatter
+        run: |
+          mkdir -p formatter-classes
+          javac -d formatter-classes plus/src/*.java plus/tests/*.java
+          java -cp formatter-classes com.voicerewriter.FormatterCheck
+      - name: Apply Plus overlay
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          python3 plus/apply.py upstream --revision "$REVISION"
+      - name: Set preview package ID
+        if: ${{ !inputs.signed }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("upstream/android/app/build.gradle.kts")
+          text = p.read_text()
+          old = 'applicationId = "it.giacmartino.openwispr.plus"'
+          assert text.count(old) == 1
+          p.write_text(text.replace(old, 'applicationId = "it.giacmartino.openwispr.plus.preview"'))
+          PY
+      - uses: android-actions/setup-android@v3
+      - name: Install Android toolchains
+        run: |
+          sdkmanager "platforms;android-36" "platform-tools" "build-tools;36.0.0" "ndk;25.1.8937393" "ndk;29.0.13113456" "cmake;3.22.1" "cmake;3.31.6"
+      - name: Fetch upstream native speech dependency
+        working-directory: upstream/android
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs
+          curl -fSL --retry 3 -o app/libs/sherpa-onnx-static-link-onnxruntime-1.13.3.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.3/sherpa-onnx-static-link-onnxruntime-1.13.3.aar
+      - name: Upstream Android unit tests
+        working-directory: upstream/android
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+      - name: Build preview APK
+        if: ${{ !inputs.signed }}
+        working-directory: upstream/android
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Build production APK
+        if: ${{ inputs.signed }}
+        working-directory: upstream/android
+        env:
+          KEYSTORE_B64: ${{ secrets.PLUS_KEYSTORE_BASE64 }}
+          OPENWISPR_KEYSTORE_PASSWORD: ${{ secrets.PLUS_KEYSTORE_PASSWORD }}
+          OPENWISPR_KEY_ALIAS: ${{ secrets.PLUS_KEY_ALIAS }}
+          OPENWISPR_KEY_PASSWORD: ${{ secrets.PLUS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64"
+          test -n "$OPENWISPR_KEYSTORE_PASSWORD"
+          test -n "$OPENWISPR_KEY_ALIAS"
+          test -n "$OPENWISPR_KEY_PASSWORD"
+          export OPENWISPR_KEYSTORE_FILE="$RUNNER_TEMP/plus-signing.jks"
+          trap 'rm -f "$OPENWISPR_KEYSTORE_FILE"' EXIT
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$OPENWISPR_KEYSTORE_FILE"
+          unset KEYSTORE_B64
+          ./gradlew :app:assembleRelease --no-daemon
+      - name: Verify APK and create artifact
+        env:
+          SIGNED: ${{ inputs.signed }}
+          TAG: ${{ inputs.upstream_tag }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          if [[ "$SIGNED" == "true" ]]; then
+            source=upstream/android/app/build/outputs/apk/release/app-release.apk
+            filename="OpenWispr-Plus-${TAG}-${REVISION}.apk"
+          else
+            source=upstream/android/app/build/outputs/apk/debug/app-debug.apk
+            filename="OpenWispr-Plus-${TAG}-${REVISION}-preview.apk"
+          fi
+          cp "$source" "output/$filename"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "output/$filename"
+          cp upstream-commit.txt plus-commit.txt output/
+          (cd output && sha256sum "$filename" > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenWispr-Plus-${{ inputs.upstream_tag }}-${{ inputs.revision }}
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
