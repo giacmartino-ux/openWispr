@@ -683,7 +683,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(''')
     strings = root / "android/app/src/main/res/values/strings.xml"
     for key in ["app_name", "process_text_label"]:
         replace(strings, f'<string name="{key}">OpenWispr</string>',
-            f'<string name="{key}">OpenWispr Plus 8</string>')
+            f'<string name="{key}">OpenWispr Plus 9</string>')
     for source in sorted((HERE / "src").glob("*")):
         if source.suffix not in (".java", ".kt"): continue
         dest = java / source.name

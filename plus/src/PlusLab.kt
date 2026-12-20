@@ -62,8 +62,13 @@ internal object PlusLab {
         return Score(counts.sum(),words,counts[0],counts[1],counts[2],counts[3])
     }
     fun distance(a:String,b:String):Pair<Int,Int>?=score(a,b)?.let{it.edits to it.words}
-    fun eligible(r:JSONObject)=r.optBoolean("selected") && r.optString("corrected").isNotBlank() &&
+    fun eligible(r:JSONObject)=PlusArchive.include(r) && r.optBoolean("labIntent",true) && r.optString("corrected").isNotBlank() &&
         r.optString("profile").startsWith("Voce locale · Polish locale") && r.optString("raw").isNotBlank()
+    fun pending(c:Context,id:String,r:JSONObject):Boolean {
+        if(!eligible(r))return false
+        val v=r.optJSONObject("labResults")
+        return v==null || !v.has("ibrida") || (needsAudio(c,id,r) && !v.has("online"))
+    }
     fun needsAudio(c:Context,id:String,r:JSONObject)=PlusArchive.audioAllowed(r) && PlusArchive.audio(c,id).isFile
     private fun post(url:String,key:String,body:RequestBody):JSONObject {
         val req=Request.Builder().url(url).header("Authorization","Bearer "+key.trim()).post(body).build()
@@ -109,7 +114,7 @@ internal object PlusLab {
             var done=0
             fun update(msg:String) { android.os.Handler(android.os.Looper.getMainLooper()).post { message.value=msg } }
             fun reserve(usd:Double) {
-                if(stop.get() || PlusArchive.mode(app)==0)throw LabError("Interrotto")
+                if(stop.get() || !DictationHistory.keepHistory(app))throw LabError("Interrotto")
                 if(reserved+usd>0.10)throw LabError("Limite stimato di 0,10 USD raggiunto")
                 reserved+=usd
             }
@@ -118,7 +123,7 @@ internal object PlusLab {
                 for(id in ids) {
                     val row=PlusArchive.read(app,id)
                     require(eligible(row))
-                    if(row.optBoolean("labWeek") && !needsAudio(app,id,row))throw LabError("Manca un audio della settimana. Nessuna prova rimossa")
+                    if(PlusArchive.audioAllowed(row) && !needsAudio(app,id,row) && row.optJSONObject("labResults")?.has("online")!=true)throw LabError("Audio mancante. Prova conservata")
                 }
                 val s=runBlocking { SettingsRepository(app).get() }
                 val open=s.sttProfiles["openai"]?.key.orEmpty().ifBlank { if(s.provider=="openai") s.apiKey else "" }
@@ -158,7 +163,7 @@ internal object PlusLab {
                 if(stop.get() || done!=ids.size)throw LabError("Interrotto")
                 val report=summary(ids.map{PlusArchive.read(app,it)})
                 if(uri==null) {
-                    update("Confronto salvato sul telefono · $done prove")
+                    update("Confronto completato · $done prove")
                     return@submit
                 }
                 update("Verifica dello ZIP…")
@@ -171,37 +176,59 @@ internal object PlusLab {
         }
     }
     fun cancel(){stop.set(true)}
+    fun receipt(r:JSONObject):JSONObject {
+        val out=JSONObject().put("id",r.getString("id")).put("timeMs",r.getLong("timeMs")).put("exported",true)
+        val metrics=metrics(r)
+        if(metrics.length()>0)out.put("labScores",metrics)
+        r.optJSONObject("labUsage")?.let { u ->
+            val copy=JSONObject(u.toString());copy.remove("transcript");out.put("labUsage",copy)
+        }
+        return out
+    }
+    private fun metrics(r:JSONObject):JSONObject {
+        r.optJSONObject("labScores")?.let{return it}
+        val result=JSONObject()
+        val variants=r.optJSONObject("labResults")?:return result
+        for(m in listOf("offline","ibrida","online")) {
+            if(!variants.has(m))continue
+            val v=score(variants.getString(m),r.optString("corrected"))?:continue
+            result.put(m,JSONObject().put("edits",v.edits).put("words",v.words).put("lexical",v.lexical)
+                .put("punctuation",v.punctuation).put("casing",v.casing).put("breaks",v.breaks))
+        }
+        return result
+    }
     fun summary(rows:List<JSONObject>):String {
         val all=listOf("offline","ibrida","online")
         var usd=0.0;var seconds=0.0
-        val complete=rows.filter{r->all.all { r.optJSONObject("labResults")?.optString(it)?.isNotBlank()==true }}
+        val scores=rows.map{metrics(it)}
+        val complete=scores.filter{r->all.all { r.has(it) }}
         for(r in rows) {
             val u=r.optJSONObject("labUsage")?:continue
             for(k in listOf("ibrida","online"))usd+=u.optInt(k+"Input")*0.0000001+u.optInt(k+"Output")*0.0000005
-            seconds+=u.optDouble("seconds",0.0)
+            if(u.has("seconds"))seconds+=maxOf(10.0,u.optDouble("seconds",0.0))
         }
-        if(rows.none{it.has("labResults")})return ""
+        if(scores.none{it.length()>0})return ""
         return buildString {
             fun compare(set:List<JSONObject>,modes:List<String>) {
                 val totals=IntArray(modes.size);val ready=IntArray(modes.size);val lex=IntArray(modes.size);val punct=IntArray(modes.size);val caps=IntArray(modes.size);val breaks=IntArray(modes.size);var words=0;var n=0
                 for(r in set) {
-                    val results=r.optJSONObject("labResults")?:continue
-                    val values=modes.mapNotNull { m->results.optString(m).takeIf{it.isNotBlank()}?.let{score(it,r.optString("corrected"))} }
-                    if(values.size!=modes.size)continue
-                    words+=values.first().words;n++
-                    values.forEachIndexed{i,v->totals[i]+=v.edits; if(v.edits==0)ready[i]++;lex[i]+=v.lexical;punct[i]+=v.punctuation;caps[i]+=v.casing;breaks[i]+=v.breaks}
+                    if(!modes.all{r.has(it)})continue
+                    val values=modes.map{r.getJSONObject(it)}
+                    words+=values.first().getInt("words");n++
+                    values.forEachIndexed{i,v->totals[i]+=v.getInt("edits"); if(v.getInt("edits")==0)ready[i]++;lex[i]+=v.getInt("lexical");punct[i]+=v.getInt("punctuation");caps[i]+=v.getInt("casing");breaks[i]+=v.getInt("breaks")}
                 }
-                if(n>0) {
+                if(n>0 && words>0) {
                     append("$n testi comuni · $words parole · modifiche ogni 100 parole (meno è meglio)\n")
                     modes.forEachIndexed{i,m->append(m+" "+String.format(Locale.ITALY,"%.2f",100.0*totals[i]/words)+" · pronti "+ready[i]+"/"+n+"\n  Parole "+lex[i]+" · segni "+punct[i]+" · maiuscole "+caps[i]+" · a capo "+breaks[i]+"\n")}
                     append("\n")
                 }
             }
             compare(complete,all)
-            if(complete.size!=rows.size)compare(rows,all.take(2))
+            if(scores.any{it.has("ibrida") && !it.has("online")})compare(scores,all.take(2))
             append(String.format(Locale.ITALY,"Stima USD · OpenAI %.5f · Groq a tariffa piena %.5f",usd,seconds*0.04/3600))
         }
     }
+
 }
 
 @Composable internal fun LabPanel(c:Context,rows:List<Pair<String,JSONObject>>) {
@@ -214,12 +241,9 @@ internal object PlusLab {
         TextButton(onClick={PlusLab.cancel()}) { Text("Ferma dopo la richiesta in corso") }
         return
     }
-    val choices=rows.filter{PlusLab.eligible(it.second)}
-    val pending=choices.filter{(id,r)->val v=r.optJSONObject("labResults")
-        v==null || !v.has("ibrida") || (PlusLab.needsAudio(c,id,r) && !v.has("online"))}
-    val audio=pending.count{(id,r)->PlusLab.needsAudio(c,id,r) && r.optJSONObject("labUsage")?.has("transcript")!=true}
+    val pending=rows.filter{(id,r)->PlusLab.pending(c,id,r)}
     var report by remember { mutableStateOf("") }
-    LaunchedEffect(rows) {report=withContext(Dispatchers.Default){PlusLab.summary(choices.map{it.second})}}
+    LaunchedEffect(rows) {report=withContext(Dispatchers.Default){PlusLab.summary(rows.map{it.second})}}
     if(report.isNotBlank()) {
         Text(report)
         TextButton(onClick={
@@ -228,14 +252,13 @@ internal object PlusLab {
         }) { Text("Copia solo i numeri") }
     }
     if(pending.isNotEmpty()) {
-        Text("Confronto facoltativo · $audio audio a Groq, trascrizioni a OpenAI. Note e correzioni restano qui. Stima massima 0,10 USD per avvio. Tieni aperta l’app.")
-        Button(onClick={PlusLab.launch(c,pending.map{it.first})}){ Text("Confronta sul telefono ("+pending.size+")") }
+        Button(onClick={PlusLab.launch(c,pending.map{it.first})}){ Text("Completa confronti rimasti ("+pending.size+")") }
     }
     if(active) {
-        Text("Dettatura offline. L’audio delle nuove prove è incluso quando le selezioni. Confronto cloud solo su tua richiesta.")
+        Text("Dettatura offline · il salvataggio avvia il confronto. Puoi escludere l’audio nella revisione.")
         TextButton(onClick={PlusArchive.setWeek(c,false)}) { Text("Chiudi settimana") }
     } else {
-        Text("Per 7 giorni salva audio e testo sul telefono. Le nuove prove incluse nello ZIP avranno anche l’audio. Nessun invio durante la dettatura.")
+        Text("Per 7 giorni registra in locale. Al salvataggio invia il testo a OpenAI e, se selezionato, l’audio a Groq. Limite stimato 0,10 USD per avvio.")
         OutlinedButton(enabled=DictationHistory.keepHistory(c),onClick={
             scope.launch {
                 val s=SettingsRepository(c.applicationContext).get()

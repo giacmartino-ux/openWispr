@@ -110,16 +110,19 @@ internal object PlusArchive {
         submit { if(File(dir(c),"$id.json").exists()) write(c,id,read(c,id).put("delivery",via)) }
     }
     enum class ExportMode { ALL, REVIEWED, SELECTED, SINGLE }
-    fun reviewed(row:JSONObject)=row.optBoolean("reviewed") || row.has("corrected")
-    fun include(row:JSONObject)=row.optBoolean("selected")
+    fun exported(row:JSONObject)=row.optBoolean("exported")
+    fun reviewed(row:JSONObject)=exported(row) || row.optBoolean("reviewed") || row.has("corrected")
+    fun include(row:JSONObject)=!exported(row) && row.optBoolean("selected")
     fun audioAllowed(row:JSONObject)=row.optBoolean("includeAudio")
-    fun matches(row:JSONObject,mode:ExportMode)=when(mode) {
+    fun matches(row:JSONObject,mode:ExportMode)=!exported(row) && when(mode) {
         ExportMode.ALL, ExportMode.SINGLE -> true
         ExportMode.REVIEWED -> reviewed(row)
         ExportMode.SELECTED -> include(row)
     }
-    fun review(c:Context,id:String,corrected:String,selected:Boolean,audio:Boolean,markReviewed:Boolean,note:String?=null,rating:Int?=null) {
+    fun review(c:Context,id:String,corrected:String,selected:Boolean,audio:Boolean,markReviewed:Boolean,note:String?=null,rating:Int?=null,labIntent:Boolean?=null) {
         val row=read(c,id)
+        check(!exported(row))
+        if(labIntent!=null) row.put("labIntent",labIntent)
         if(rating!=null) {
             require(rating in 0..5)
             if(rating==0) row.remove("rating") else row.put("rating",rating)
@@ -131,7 +134,7 @@ internal object PlusArchive {
         val old=row.optString("corrected",row.getString("result"))
         if(markReviewed) row.put("corrected",corrected).put("reviewed",true)
         row.put("selected",selected).put("includeAudio",audio)
-        if(markReviewed && (selected || row.has("reviewLearningId")) && reviewed(row) && corrected!=row.getString("result")) {
+        if(markReviewed && reviewed(row) && corrected!=row.getString("result")) {
             val sample=CorrectionSample(row.getLong("timeMs"),row.getString("category"),row.getString("result"),corrected,true)
             if(!row.optBoolean("learned") || old!=corrected || !row.has("reviewLearningId")) {
                 CorrectionCorpus.upsertReview(c,id,sample)
@@ -145,6 +148,7 @@ internal object PlusArchive {
     }
     fun progress(c:Context,id:String,position:Int) {
         val row=read(c,id)
+        if(exported(row))return
         write(c,id,row.put("audioPosition",position.coerceAtLeast(0)))
     }
     fun export(c:Context,uri:Uri,mode:ExportMode,only:String?,batch:List<String>?=null) {
@@ -158,7 +162,7 @@ internal object PlusArchive {
                 val row=read(c,id)
                 row.remove("audio")
                 row.remove("audioPosition")
-                if(row.optBoolean("labWeek") && include(row) && mode==ExportMode.SELECTED) check(audioAllowed(row) && a.isFile)
+                if(audioAllowed(row)) check(a.isFile)
                 if(audioAllowed(row) && a.isFile) {
                     z.putNextEntry(ZipEntry("$id.wav"))
                     val md=digest()
@@ -190,7 +194,18 @@ internal object PlusArchive {
                 }
             }
             check(hashes.isEmpty())
-            for(id in keys) if(reviewed(read(c,id))) delete(c,id)
+            for(id in keys) if(reviewed(read(c,id))) {
+                val row=read(c,id)
+                // Keep only numerical results and an ID tombstone to prevent re-importing the same proof.
+                val corrected=row.optString("corrected")
+                if(corrected.isNotBlank() && corrected!=row.optString("result")) {
+                    CorrectionCorpus.upsertReview(c,id,CorrectionSample(row.getLong("timeMs"),row.getString("category"),row.getString("result"),corrected,true))
+                }
+                val receipt=PlusLab.receipt(row)
+                write(c,id,receipt)
+                val a=audio(c,id)
+                check(!a.exists() || a.delete())
+            }
         }
     }
 }
