@@ -1,5 +1,10 @@
 name: Build OpenWispr Plus
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'plus/**'
+      - '.github/workflows/build-plus.yml'
   workflow_dispatch:
     inputs:
       upstream_tag:
@@ -25,8 +30,8 @@ jobs:
     steps:
       - name: Validate inputs
         env:
-          TAG: ${{ inputs.upstream_tag }}
-          REVISION: ${{ inputs.revision }}
+          TAG: ${{ inputs.upstream_tag || 'v1.10.0' }}
+          REVISION: ${{ inputs.revision || '1' }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$REVISION" =~ ^[1-9][0-9]{0,2}$ ]]
@@ -36,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: RohitAg13/openWispr
-          ref: refs/tags/${{ inputs.upstream_tag }}
+          ref: refs/tags/${{ inputs.upstream_tag || 'v1.10.0' }}
           path: upstream
           persist-credentials: false
           submodules: recursive
@@ -55,7 +60,7 @@ jobs:
           java -cp formatter-classes com.voicerewriter.FormatterCheck
       - name: Apply Plus overlay
         env:
-          REVISION: ${{ inputs.revision }}
+          REVISION: ${{ inputs.revision || '1' }}
         run: |
           python3 plus/apply.py upstream --revision "$REVISION"
       - name: Set preview package ID
@@ -88,7 +93,7 @@ jobs:
         working-directory: upstream/android
         run: ./gradlew :app:assembleDebug --no-daemon
       - name: Build production APK
-        if: ${{ inputs.signed }}
+        if: ${{ inputs.signed || false }}
         working-directory: upstream/android
         env:
           KEYSTORE_B64: ${{ secrets.PLUS_KEYSTORE_BASE64 }}
@@ -109,9 +114,9 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon
       - name: Verify APK and create artifact
         env:
-          SIGNED: ${{ inputs.signed }}
-          TAG: ${{ inputs.upstream_tag }}
-          REVISION: ${{ inputs.revision }}
+          SIGNED: ${{ inputs.signed || false }}
+          TAG: ${{ inputs.upstream_tag || 'v1.10.0' }}
+          REVISION: ${{ inputs.revision || '1' }}
         run: |
           set -euo pipefail
           mkdir -p output
@@ -128,7 +133,7 @@ jobs:
           (cd output && sha256sum "$filename" > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenWispr-Plus-${{ inputs.upstream_tag }}-${{ inputs.revision }}
+          name: OpenWispr-Plus-${{ inputs.upstream_tag || 'v1.10.0' }}-${{ inputs.revision || '1' }}
           path: output/
           if-no-files-found: error
           retention-days: 30
