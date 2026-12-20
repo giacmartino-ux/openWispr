@@ -23,9 +23,11 @@ internal class PlusBackupRepository(context: Context) {
             .put("provider", s.provider).put("model", s.model).put("voice", s.voice)
             .put("antiAI", s.antiAI).put("temperature", s.temperature)
             .put("sttProvider", s.sttProvider).put("sttModel", s.sttModel)
+            .put("sttModels", SttProfiles.safeModels(s.sttProfiles))
             .put("sttLanguage", s.sttLanguage).put("defaultMode", s.defaultMode)
             .put("deterministicCleanup", s.deterministicCleanup).put("autoCapitalize", s.autoCapitalize)
             .put("polishLevel", s.polishLevel.key).put("formattingMode", s.formattingMode.key)
+            .put("paragraphMaxSentences", s.paragraphMaxSentences).put("spokenBreakCommands", s.spokenBreakCommands)
             .put("vadAutoStop", s.vadAutoStop).put("reviewBeforeInsert", s.reviewBeforeInsert)
             .put("bubbleOnlyOnFields", s.bubbleOnlyOnFields)
             .put("parakeetHotwordsExperimental", s.parakeetHotwordsExperimental)
@@ -56,11 +58,18 @@ internal class PlusBackupRepository(context: Context) {
             it in Defaults.PROVIDERS && (it != "custom" || s.customEndpoint.isNotBlank()) &&
                 (it == s.provider || s.apiKey.isBlank())
         } ?: s.provider
+        val language = if (p.has("sttLanguage")) DictationLanguage.normalize(p.getString("sttLanguage")) else s.sttLanguage
+        var profiles = SttProfiles.restoreModels(s.sttProfiles, p.optJSONObject("sttModels"), language)
         val desiredStt = p.optString("sttProvider", s.sttProvider)
+        // Old revision 2 backups had only the active model; merge that too.
+        if (SttProfiles.isKnown(desiredStt) && p.has("sttModel")) {
+            val old = SttProfiles.select(profiles, desiredStt, language)
+            profiles = SttProfiles.remember(profiles, desiredStt, old.copy(model = p.getString("sttModel")), language)
+        }
         val stt = desiredStt.takeIf {
-            it in Defaults.STT_PROVIDERS && (it != "custom" || s.sttEndpoint.isNotBlank()) &&
-                (it == s.sttProvider || s.sttKey.isBlank())
+            SttProfiles.isKnown(it) && (it != "custom" || SttProfiles.select(profiles, it, language).endpoint.isNotBlank())
         } ?: s.sttProvider
+        val active = SttProfiles.select(profiles, stt, language)
         return s.copy(
             provider = provider,
             model = if (provider == requested) p.optString("model", s.model) else s.model,
@@ -68,8 +77,10 @@ internal class PlusBackupRepository(context: Context) {
             antiAI = p.optBoolean("antiAI", s.antiAI),
             temperature = p.optDouble("temperature", s.temperature).coerceIn(0.0, 1.0),
             sttProvider = stt,
-            sttModel = if (stt == desiredStt) p.optString("sttModel", s.sttModel) else s.sttModel,
-            sttLanguage = if (p.has("sttLanguage")) DictationLanguage.normalize(p.getString("sttLanguage")) else s.sttLanguage,
+            sttModel = active.model, sttKey = active.key, sttEndpoint = active.endpoint,
+            sttProfiles = profiles, sttLanguage = language,
+            paragraphMaxSentences = p.optInt("paragraphMaxSentences", s.paragraphMaxSentences).coerceIn(2, 4),
+            spokenBreakCommands = p.optBoolean("spokenBreakCommands", s.spokenBreakCommands),
             defaultMode = p.optString("defaultMode", s.defaultMode).takeIf { it == "dictate" || it == "rewrite" } ?: s.defaultMode,
             deterministicCleanup = p.optBoolean("deterministicCleanup", s.deterministicCleanup),
             autoCapitalize = p.optBoolean("autoCapitalize", s.autoCapitalize),
