@@ -35,8 +35,8 @@ internal object PlusBackupCodec {
     private val strings = setOf("provider", "model", "voice", "sttProvider", "sttModel",
         "sttLanguage", "defaultMode", "polishLevel", "formattingMode")
     private val booleans = setOf("antiAI", "deterministicCleanup", "autoCapitalize", "vadAutoStop",
-        "reviewBeforeInsert", "bubbleOnlyOnFields", "parakeetHotwordsExperimental")
-    private val numbers = setOf("temperature", "bubbleScale", "bubbleOpacity")
+        "reviewBeforeInsert", "bubbleOnlyOnFields", "parakeetHotwordsExperimental", "spokenBreakCommands")
+    private val numbers = setOf("temperature", "bubbleScale", "bubbleOpacity", "paragraphMaxSentences")
 
     private fun sanitizeSettings(raw: JSONObject): JSONObject = JSONObject().apply {
         for (k in strings) if (raw.has(k)) put(k, boundedString(raw, k, MAX_TEXT))
@@ -48,6 +48,14 @@ internal object PlusBackupCodec {
             val value = raw.opt(k)
             require(value is Number && value.toDouble().isFinite()) { "Impostazione non valida: $k" }
             put(k, value.toDouble())
+        }
+        if (raw.has("sttModels")) {
+            val modelMap = raw.getJSONObject("sttModels")
+            val safe = JSONObject()
+            for (id in listOf("local", "openai", "groq", "custom")) if (modelMap.has(id)) {
+                safe.put(id, boundedString(modelMap, id, 512))
+            }
+            put("sttModels", safe)
         }
     }
 
