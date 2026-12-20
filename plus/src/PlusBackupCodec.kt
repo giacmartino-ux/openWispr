@@ -4,8 +4,9 @@ import com.voicerewriter.textproc.VocabEntry
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.net.URI
 
-/** Portable, versioned, explicitly allowlisted data: no API keys, endpoints, audio or model files. */
+/** Portable, versioned, explicitly allowlisted data: no API keys, credential-bearing endpoints, audio or model files. */
 internal object PlusBackupCodec {
     const val FORMAT = "openwispr-plus-personalization"
     const val MAX_BYTES = 16 * 1024 * 1024
@@ -35,8 +36,27 @@ internal object PlusBackupCodec {
     private val strings = setOf("provider", "model", "voice", "sttProvider", "sttModel",
         "sttLanguage", "defaultMode", "polishLevel", "formattingMode")
     private val booleans = setOf("antiAI", "deterministicCleanup", "autoCapitalize", "vadAutoStop",
-        "reviewBeforeInsert", "bubbleOnlyOnFields", "parakeetHotwordsExperimental", "spokenBreakCommands")
-    private val numbers = setOf("temperature", "bubbleScale", "bubbleOpacity", "paragraphMaxSentences")
+        "reviewBeforeInsert", "bubbleOnlyOnFields", "parakeetHotwordsExperimental", "spokenBreakCommands",
+        "bubbleEnabled", "bubbleSuspendedForBanking", "keepHistory")
+    private val numbers = setOf("temperature", "bubbleScale", "bubbleOpacity", "paragraphMaxSentences", "bubbleX", "bubbleY", "audioKeepDays")
+
+    /**
+     * Only conventional API URLs, without userinfo, query, fragments or arbitrary secret-bearing paths.
+     * Blank is intentional (clear a configured endpoint); unsafe URLs are omitted.
+     */
+    fun safeEndpoint(value: String): String? {
+        if (value.isBlank()) return ""
+        if (value.length > 2048) return null
+        return runCatching {
+            val u = URI(value)
+            val path = u.rawPath.orEmpty().trimEnd('/')
+            if (u.scheme !in setOf("https", "http") || u.host.isNullOrBlank() ||
+                u.rawUserInfo != null || u.rawQuery != null || u.rawFragment != null ||
+                path !in setOf("", "/v1", "/openai/v1", "/v1/audio/transcriptions", "/audio/transcriptions",
+                    "/openai/v1/audio/transcriptions", "/v1/chat/completions", "/chat/completions",
+                    "/openai/v1/chat/completions")) null else value
+        }.getOrNull()
+    }
 
     private fun sanitizeSettings(raw: JSONObject): JSONObject = JSONObject().apply {
         for (k in strings) if (raw.has(k)) put(k, boundedString(raw, k, MAX_TEXT))
@@ -48,6 +68,10 @@ internal object PlusBackupCodec {
             val value = raw.opt(k)
             require(value is Number && value.toDouble().isFinite()) { "Impostazione non valida: $k" }
             put(k, value.toDouble())
+        }
+        // Preserve the usual endpoint settings without accepting credentials embedded in a URL.
+        for (k in listOf("customEndpoint", "sttCustomEndpoint")) if (raw.has(k)) {
+            safeEndpoint(boundedString(raw, k, 2048))?.let { put(k, it) }
         }
         if (raw.has("sttModels")) {
             val modelMap = raw.getJSONObject("sttModels")
