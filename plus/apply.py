@@ -330,6 +330,56 @@ try:
     tone = java / "AppToneActivity.kt"
     replace(tone, '        AppContext.Category.SOCIAL, AppContext.Category.NOTES,',
         '        AppContext.Category.SOCIAL, AppContext.Category.NOTES,\n        AppContext.Category.GENERIC,')
+    # Revision 7: exact Italian vocabulary matching and copyable settings.
+    replace(ui, '                SettingsScreen(repo) { lifecycleScope.launch { it() } }',
+        '                androidx.compose.foundation.text.selection.SelectionContainer { SettingsScreen(repo) { lifecycleScope.launch { it() } } }')
+    vocab_corrector = java / "textproc/VocabCorrector.kt"
+    replace(vocab_corrector, 'guardRomanizedHindi: Boolean = false): String {',
+        'guardRomanizedHindi: Boolean = false, guardItalian: Boolean = false): String {')
+    replace(vocab_corrector, 'val fuzzy: Boolean)', 'val fuzzy: Boolean, val snippet: Boolean, val learned: Boolean)')
+    replace(vocab_corrector, 'Target(replacement, ptoks, fuzzy = fuzzy)',
+        'Target(replacement, ptoks, fuzzy = fuzzy && !guardItalian, snippet = e.isSnippet, learned = e.learnedAliases.any { it.equals(phrase, ignoreCase = true) } || (e.source == "learned" && !phrase.equals(e.canonical, ignoreCase = true)))')
+    replace(vocab_corrector, '                val score = matchScore(window.map { it.norm }, t.tokens)',
+        '''                if (guardItalian && !com.voicerewriter.PlusVocab.allow(
+                    text.substring(window.first().start, window.last().end), t.replacement, t.snippet, t.learned)) {
+                    i++; continue
+                }
+                val score = matchScore(window.map { it.norm }, t.tokens)''')
+    corpus = java / "CorrectionCorpus.kt"
+    replace(corpus, '    fun record(c: Context, sample: CorrectionSample) {',
+        '    @Synchronized fun record(c: Context, sample: CorrectionSample) {')
+    replace(corpus, '    /** Newest-first samples. */', '''    @Synchronized fun upsertReview(c: Context, id: String, sample: CorrectionSample) {
+        if (!DictationHistory.keepHistory(c) || sample.final.isBlank()) return
+        val f = file(c)
+        val rows = if (f.exists()) f.readLines().filter { it.isNotBlank() } else emptyList()
+        val entry = sample.toJson().put("reviewId", id)
+        val kept = rows.filter { line ->
+            val obj = runCatching { JSONObject(line) }.getOrNull()
+            obj == null || (obj.optString("reviewId") != id &&
+                !(obj.optString("reviewId").isEmpty() && obj.optBoolean("edited") &&
+                 obj.optString("category") == sample.category && obj.optString("cleaned") == sample.cleaned &&
+                 obj.optString("final") == sample.final))
+        }
+        writeReviewFile(f, (listOf(entry.toString()) + kept).take(MAX_ENTRIES))
+    }
+
+    @Synchronized fun removeReview(c: Context, id: String) {
+        val f = file(c)
+        if (f.exists()) writeReviewFile(f, f.readLines().filter {
+            runCatching { JSONObject(it).optString("reviewId") != id }.getOrDefault(true)
+        })
+    }
+
+    private fun writeReviewFile(f: File, rows: List<String>) {
+        val file = android.util.AtomicFile(f)
+        val stream = file.startWrite()
+        try {
+            stream.write(rows.joinToString("\\n").toByteArray())
+            file.finishWrite(stream)
+        } catch (e: Exception) { file.failWrite(stream); throw e }
+    }
+
+    /** Newest-first samples. */''')
     # Revision 5: independent switch with backward-compatible restore.
     replace(settings, '    val spokenBreakCommands: Boolean = true,',
         '    val spokenBreakCommands: Boolean = true,\n    val italianPrecision: Boolean = true,')
@@ -442,6 +492,10 @@ try:
                 PlusFormatter.format(fixed, it.formattingMode, it.autoCapitalize, dictationCategory == AppContext.Category.CODE, it.paragraphMaxSentences)
             } ?: rawText''',
         '''            val text = settings?.plusFormat(rawText, dictationCategory == AppContext.Category.CODE, dictatedCommands, PlusRules.current(this@RewriteActivity)) ?: rawText''')
+    replace(review, 'VocabCorrector.correct(raw, vocab, guardHindi)',
+        'PlusVocab.correct(raw, vocab, guardHindi, s.sttLanguage == "it")')
+    replace(controller, 'VocabCorrector.correct(raw, vocab, guardHindi)',
+        'PlusVocab.correct(raw, vocab, guardHindi, settings.sttLanguage == "it")')
     # Preserve intentional repetitions. Reject lossy or fabricated polish in both voice paths.
     rewrite_engine = java / "RewriteEngine.kt"
     replace(rewrite_engine, '    fun cleanOutput(s: String): String {',
@@ -644,3 +698,4 @@ if not args.check:
 for path in changes:
     print(("Checked" if args.check else "Patched") + " " + str(path.relative_to(root)))
 print("Overlay OK. Android build and device checks are still required.")
+

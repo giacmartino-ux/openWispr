@@ -103,14 +103,46 @@ internal object PlusArchive {
         last=null
         submit { if(File(dir(c),"$id.json").exists()) write(c,id,read(c,id).put("delivery",via)) }
     }
-    fun export(c:Context,uri:Uri,withAudio:Boolean,only:String?) {
-        val keys=only?.let { listOf(it) } ?: ids(c)
+    enum class ExportMode { ALL, REVIEWED, SELECTED, SINGLE }
+    fun reviewed(row:JSONObject)=row.optBoolean("reviewed") || row.has("corrected")
+    fun include(row:JSONObject)=row.optBoolean("selected")
+    fun audioAllowed(row:JSONObject)=row.optBoolean("includeAudio")
+    fun matches(row:JSONObject,mode:ExportMode)=when(mode) {
+        ExportMode.ALL, ExportMode.SINGLE -> true
+        ExportMode.REVIEWED -> reviewed(row)
+        ExportMode.SELECTED -> include(row)
+    }
+    fun review(c:Context,id:String,corrected:String,selected:Boolean,audio:Boolean,markReviewed:Boolean) {
+        val row=read(c,id)
+        val old=row.optString("corrected",row.getString("result"))
+        if(markReviewed) row.put("corrected",corrected).put("reviewed",true)
+        row.put("selected",selected).put("includeAudio",audio)
+        if(markReviewed && (selected || row.has("reviewLearningId")) && reviewed(row) && corrected!=row.getString("result")) {
+            val sample=CorrectionSample(row.getLong("timeMs"),row.getString("category"),row.getString("result"),corrected,true)
+            if(!row.optBoolean("learned") || old!=corrected || !row.has("reviewLearningId")) {
+                CorrectionCorpus.upsertReview(c,id,sample)
+                row.put("learned",true).put("reviewLearningId",id)
+            }
+        } else if(row.has("reviewLearningId") && markReviewed && corrected==row.getString("result")) {
+            CorrectionCorpus.removeReview(c,id)
+            row.remove("learned"); row.remove("reviewLearningId")
+        }
+        write(c,id,row)
+    }
+    fun progress(c:Context,id:String,position:Int) {
+        val row=read(c,id)
+        write(c,id,row.put("audioPosition",position.coerceAtLeast(0)))
+    }
+    fun export(c:Context,uri:Uri,mode:ExportMode,only:String?) {
+        val keys=(only?.let { listOf(it) } ?: ids(c)).filter { matches(read(c,it),mode) }
         require(keys.isNotEmpty())
         ZipOutputStream(checkNotNull(c.contentResolver.openOutputStream(uri,"wt")).buffered()).use { z ->
             for(id in keys) {
                 val a=audio(c,id)
                 val row=read(c,id)
-                if(withAudio && a.isFile) {
+                row.remove("audio")
+                row.remove("audioPosition")
+                if(audioAllowed(row) && a.isFile) {
                     z.putNextEntry(ZipEntry("$id.wav"))
                     a.inputStream().use { it.copyTo(z) }
                     z.closeEntry()
@@ -123,3 +155,4 @@ internal object PlusArchive {
         }
     }
 }
+

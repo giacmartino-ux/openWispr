@@ -70,17 +70,20 @@ internal object PlusDiagnostics {
 class PlusDiagnosticsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // User explicitly permits screenshots of the diagnostic review.
         setContent {
             OpenWisprTheme {
                 LaunchedEffect(Unit) { while (true) { PlusDiagnostics.expire(); delay(1000L) } }
                 val sample = PlusDiagnostics.sample
                 Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+                    SelectionContainer { Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Diagnostica dettatura", style = MaterialTheme.typography.headlineSmall)
                         PlusReview()
                         HorizontalDivider()
+                        var temporary by remember { mutableStateOf(false) }
+                        TextButton(onClick = { temporary = !temporary }) { Text(if (temporary) "Nascondi prova temporanea" else "Prova temporanea") }
+                        if (temporary) {
                         Text("Prova temporanea. Il confronto resta in memoria per 15 minuti dall’attivazione. Se la raccolta è attiva resta anche in archivio. Cronologia e motori seguono le tue impostazioni.")
                         if (sample == null && !PlusDiagnostics.armed) {
                             Button(onClick = { PlusDiagnostics.arm() }) { Text("Registra il confronto della prossima dettatura") }
@@ -100,8 +103,9 @@ class PlusDiagnosticsActivity : ComponentActivity() {
                             Text(sample.delivery)
                             Text("La conferma riguarda la richiesta di inserimento. Eventuali modifiche successive dell’altra app non sono visibili qui.", style = MaterialTheme.typography.bodySmall)
                         }
+                        }
                         TextButton(onClick = { finish() }) { Text("Indietro") }
-                    }
+                    } }
                 }
             }
         }
@@ -113,3 +117,4 @@ class PlusDiagnosticsActivity : ComponentActivity() {
         HorizontalDivider()
     }
 }
+
