@@ -73,6 +73,43 @@ class PlusBackupCodecTest {
         }
     }
 
+    @Test fun fullPreferencesAndSafeEndpointsRoundTrip() {
+        val prefs = JSONObject().put("bubbleEnabled", true).put("bubbleSuspendedForBanking", false)
+            .put("bubbleX", 123).put("bubbleY", 456).put("bubbleScale", 0.875)
+            .put("bubbleOpacity", 0.95).put("keepHistory", false).put("audioKeepDays", 30)
+            .put("sttCustomEndpoint", "https://api.openai.com/v1/audio/transcriptions")
+            .put("customEndpoint", "https://private.example/v1/chat/completions")
+        val data = PlusBackupCodec.decode(PlusBackupCodec.encode(PlusBackupCodec.Data(settings = prefs)))
+        val p = data.settings!!
+        assertTrue(p.getBoolean("bubbleEnabled"))
+        assertFalse(p.getBoolean("keepHistory"))
+        assertEquals(123, p.getInt("bubbleX")); assertEquals(456, p.getInt("bubbleY"))
+        assertEquals(30, p.getInt("audioKeepDays"))
+        assertEquals(0.875, p.getDouble("bubbleScale"), 0.0001)
+        assertEquals("https://api.openai.com/v1/audio/transcriptions", p.getString("sttCustomEndpoint"))
+        assertEquals("https://private.example/v1/chat/completions", p.getString("customEndpoint"))
+        for (unsafe in listOf("https://name:secret@example.com/v1", "https://example.com/v1?key=secret",
+            "https://example.com/secret", "https://example.com/v1#secret", "file:///v1")) {
+            assertNull(PlusBackupCodec.safeEndpoint(unsafe))
+        }
+    }
+
+    @Test fun restoredEndpointNeverReusesKeyFromAnotherServer() {
+        val profiles = mapOf("custom" to SttProfile("old", "old-stt-secret", "https://old.example/v1/audio/transcriptions"))
+        val old = Settings(provider = "custom", customEndpoint = "https://old.example/v1/chat/completions",
+            apiKey = "old-polish-secret", sttProvider = "custom", sttProfiles = profiles, sttLanguage = "it")
+        val p = JSONObject().put("provider", "custom").put("model", "new-polish-model")
+            .put("customEndpoint", "https://new.example/v1/chat/completions")
+            .put("sttProvider", "custom").put("sttModel", "new-stt-model")
+            .put("sttCustomEndpoint", "https://new.example/v1/audio/transcriptions")
+        val new = PlusBackupSettings.restore(old, p)
+        assertEquals("", new.apiKey); assertEquals("", new.sttKey)
+        assertEquals("new-polish-model", new.model); assertEquals("new-stt-model", new.sttModel)
+        assertEquals("https://new.example/v1/audio/transcriptions", new.sttEndpoint)
+        val same = PlusBackupSettings.restore(old, JSONObject())
+        assertEquals("old-polish-secret", same.apiKey); assertEquals("old-stt-secret", same.sttKey)
+    }
+
     @Test fun unknownCredentialFieldsIgnoredOnImport() {
         val data = PlusBackupCodec.decode("""{"format":"openwispr-plus-personalization","version":1,"settings":{"apiKey":"secret","sttEndpoint":"https://bad.example","provider":"local"}}""")
         assertFalse(data.settings!!.has("apiKey"))
