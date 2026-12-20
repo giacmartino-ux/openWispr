@@ -140,7 +140,7 @@ class PlusBackupActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Backup e ripristino", style = MaterialTheme.typography.titleLarge)
-            Text("Salva dizionario, alias appresi, memoria dello stile, istruzioni e preferenze. Il file non è cifrato: può contenere testi personali. Non include chiavi API, indirizzi dei server, registrazioni audio o modelli scaricati.",
+            Text("Salva dizionario, alias, memoria dello stile, istruzioni, motori, bolla e preferenze di privacy. Il file non è cifrato: può contenere testi personali e indirizzi dei server. Non include chiavi API, URL con credenziali, registrazioni audio o modelli scaricati.",
                 style = MaterialTheme.typography.bodyMedium)
             Button(onClick = {
                 save.launch("OpenWispr-Plus-backup-" + SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.ROOT).format(Date()) + ".json")
@@ -169,7 +169,7 @@ class PlusBackupActivity : ComponentActivity() {
                 Text("Le voci e gli esempi vengono uniti ai dati esistenti, senza duplicati. Le istruzioni importate sostituiscono quelle della stessa categoria.")
                 if (data.settings != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = restoreSettings, onCheckedChange = { restoreSettings = it }, enabled = !busy)
-                    Text("Ripristina anche le impostazioni. Chiavi API ed endpoint rimangono invariati.")
+                    Text("Ripristina anche le impostazioni, compresi gli indirizzi compatibili dei server. Le chiavi API non sono importate; se cambia server può essere necessario reinserirle. I permessi Android restano da concedere.")
                 }
                 if (data.legacy) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = recoverWords, onCheckedChange = { recoverWords = it }, enabled = !busy)
