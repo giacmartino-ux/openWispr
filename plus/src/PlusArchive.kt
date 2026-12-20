@@ -19,9 +19,14 @@ internal object PlusArchive {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private fun dir(c:Context)=File(c.noBackupFilesDir,"voice-review")
     private fun settings(c:Context)=c.getSharedPreferences("diagnostic_capture",0)
-    fun mode(c:Context)=if(DictationHistory.keepHistory(c)) settings(c).getInt("mode",0) else 0
+    fun week(c:Context)=DictationHistory.keepHistory(c) && settings(c).getLong("labUntil",0)>System.currentTimeMillis()
+    fun setWeek(c:Context,on:Boolean) {
+        settings(c).edit().putLong("labUntil",if(on) System.currentTimeMillis()+604800000L else 0L).apply()
+        refresh.value++
+    }
+    fun mode(c:Context)=if(week(c)) 2 else if(DictationHistory.keepHistory(c)) settings(c).getInt("mode",0) else 0
     fun configure(c:Context,value:Int) {
-        settings(c).edit().putInt("mode",value).apply()
+        settings(c).edit().putInt("mode",value).remove("labUntil").apply()
         warning.value=""
         refresh.value++
     }
@@ -74,6 +79,7 @@ internal object PlusArchive {
             .put("raw",s.raw).put("vocab",s.vocab).put("candidate",s.candidate).put("status",s.status)
             .put("result",s.result).put("delivery",s.delivery).put("profile",s.profile)
             .put("rules",PlusRules.current(c).version)
+        if(week(app)) obj.put("labWeek",true)
         submit {
             if(mode(app)==0) return@submit
             val d=dir(app)
@@ -141,8 +147,8 @@ internal object PlusArchive {
         val row=read(c,id)
         write(c,id,row.put("audioPosition",position.coerceAtLeast(0)))
     }
-    fun export(c:Context,uri:Uri,mode:ExportMode,only:String?) {
-        val keys=(only?.let { listOf(it) } ?: ids(c)).filter { matches(read(c,it),mode) }
+    fun export(c:Context,uri:Uri,mode:ExportMode,only:String?,batch:List<String>?=null) {
+        val keys=(batch ?: only?.let { listOf(it) } ?: ids(c)).filter { matches(read(c,it),mode) }
         require(keys.isNotEmpty())
         val hashes=mutableMapOf<String,ByteArray>()
         fun digest()=java.security.MessageDigest.getInstance("SHA-256")
@@ -152,6 +158,7 @@ internal object PlusArchive {
                 val row=read(c,id)
                 row.remove("audio")
                 row.remove("audioPosition")
+                if(row.optBoolean("labWeek") && include(row) && mode==ExportMode.SELECTED) check(audioAllowed(row) && a.isFile)
                 if(audioAllowed(row) && a.isFile) {
                     z.putNextEntry(ZipEntry("$id.wav"))
                     val md=digest()

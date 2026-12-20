@@ -24,6 +24,8 @@ import java.util.Date
     var preview by remember { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var exportMode by rememberSaveable { mutableStateOf(PlusArchive.ExportMode.SELECTED.name) }
+    var labExport by rememberSaveable { mutableStateOf(false) }
+    var batch by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var single by rememberSaveable { mutableStateOf<String?>(null) }
     var ask by remember { mutableStateOf("") }
     var deleteId by remember { mutableStateOf<String?>(null) }
@@ -37,8 +39,10 @@ import java.util.Date
     val output=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if(uri!=null) {
             val one=single; val mode=PlusArchive.ExportMode.valueOf(exportMode)
-            notice="Esportazione in corso…"
-            PlusArchive.submit {
+            if(labExport) {
+                notice=""
+                PlusLab.launch(c,batch.toList(),uri)
+            } else PlusArchive.submit {
                 val ok=runCatching { PlusArchive.export(c,uri,mode,one) }.isSuccess
                 scope.launch { notice=if(ok) "ZIP salvato" else "Verifica o pulizia non riuscita. Conserva lo ZIP e controlla le prove rimaste." }
             }
@@ -144,6 +148,7 @@ import java.util.Date
         var edit by rememberSaveable(id) { mutableStateOf(entry.optString("corrected",entry.getString("result"))) }
         var rating by rememberSaveable(id) { mutableStateOf(entry.optInt("rating",0)) }
         var note by rememberSaveable(id) { mutableStateOf(entry.optString("reviewNote")) }
+        val automaticAudio=entry.optBoolean("labWeek") || (PlusArchive.week(c) && !PlusArchive.reviewed(entry))
         var audioHere by rememberSaveable(id) { mutableStateOf(PlusArchive.audioAllowed(entry)) }
         var details by rememberSaveable(id) { mutableStateOf(false) }
         var saving by remember { mutableStateOf(false) }
@@ -152,7 +157,7 @@ import java.util.Date
             val value=edit
             val vote=rating
             val comment=note
-            val voice=select && audioHere && file.isFile
+            val voice=select && (automaticAudio || audioHere) && file.isFile
             saving=true
             PlusArchive.submit {
                 val ok=runCatching { PlusArchive.review(c,id,value,select,voice,true,comment,vote) }.isSuccess
@@ -181,11 +186,12 @@ import java.util.Date
             label={Text("Note per la revisione")},placeholder={Text("Qui non ho fatto pause…")},
             supportingText={Text("Solo per l’archivio, fuori dallo stile · ${note.length}/8000")},
             enabled=!saving,modifier=Modifier.fillMaxWidth(),minLines=2)
-        if(file.exists()) Row {
+        if(automaticAudio) Text(if(file.isFile) "Audio incluso con la prova" else "Audio mancante. Puoi salvare solo sul telefono.")
+        else if(file.exists()) Row {
             Checkbox(checked=audioHere,onCheckedChange={audioHere=it},enabled=!saving)
             Text("Allega anche l’audio allo ZIP")
         }
-        Button(enabled=!saving && edit.isNotBlank(),onClick={save(true)}) { Text("Salva e includi nello ZIP") }
+        Button(enabled=!saving && edit.isNotBlank() && (!automaticAudio || file.isFile),onClick={save(true)}) { Text("Salva e includi nello ZIP") }
         TextButton(enabled=!saving && edit.isNotBlank(),onClick={save(false)}) { Text("Salva senza includere") }
         TextButton(onClick={details=!details}) { Text(if(details) "Nascondi dettagli tecnici" else "Mostra dettagli tecnici") }
         if(details) {
@@ -201,13 +207,23 @@ import java.util.Date
     }
     HorizontalDivider()
     Text("Esportazione",style=MaterialTheme.typography.titleMedium)
-    Text("Lo ZIP non è cifrato. Dopo verifica dello ZIP le selezionate e i loro audio locali vengono rimossi. Le altre esportazioni conservano le prove. Gli audio vengono inclusi solo se autorizzati nella singola prova. Le correzioni devono essere salvate; la memoria dello stile può essere usata dal Polish cloud.")
+    Text("Lo ZIP non è cifrato. Dopo verifica dello ZIP le selezionate e i loro audio locali vengono rimossi. Le altre esportazioni conservano le prove. Le prove della settimana includono l’audio. Le correzioni devono essere salvate; la memoria dello stile può essere usata dal Polish cloud.")
     fun export(mode:PlusArchive.ExportMode,one:String?=null) {
-        exportMode=mode.name;single=one
+        labExport=false;exportMode=mode.name;single=one
         output.launch(if(one==null) "archivio-dettature.zip" else "prova-$one.zip")
     }
     if(config && current!=null) OutlinedButton(onClick={export(PlusArchive.ExportMode.SINGLE,current)}) { Text("Esporta questa prova") }
-    Button(enabled=marked>0,onClick={export(PlusArchive.ExportMode.SELECTED)}) { Text("Esporta e rimuovi le selezionate ($marked)") }
+    val eligible=rows.filter{PlusLab.eligible(it.second)}
+    val audioCount=eligible.count{PlusLab.needsAudio(c,it.first,it.second)}
+    if(eligible.isNotEmpty()) {
+        Text("Solo ora, con questo pulsante, invii $audioCount audio a Groq e le trascrizioni a OpenAI. Note e correzioni restano nello ZIP. Limite stimato 0,10 USD per avvio. Tieni aperta l’app.")
+        Button(onClick={
+            batch=ArrayList(eligible.map{it.first})
+            labExport=true
+            output.launch("laboratorio-dettature.zip")
+        }) { Text("Esporta laboratorio ("+eligible.size+")") }
+    }
+    if(config || eligible.isEmpty()) Button(enabled=marked>0,onClick={export(PlusArchive.ExportMode.SELECTED)}) { Text("Esporta e rimuovi le selezionate ($marked)") }
     if(config) OutlinedButton(enabled=reviewed>0,onClick={export(PlusArchive.ExportMode.REVIEWED)}) { Text("Esporta revisionate ($reviewed)") }
     if(config) OutlinedButton(onClick={export(PlusArchive.ExportMode.ALL)}) { Text("Esporta archivio completo (${rows.size})") }
     if(config) TextButton(onClick={ask="Cancellare tutto l’archivio e fermare la raccolta?"}) { Text("Svuota archivio") }

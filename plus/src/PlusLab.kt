@@ -80,7 +80,7 @@ internal object PlusLab {
         require(txt.isNotBlank())
         return txt
     }
-    fun launch(c:Context,ids:List<String>) {
+    fun launch(c:Context,ids:List<String>,uri:android.net.Uri) {
         if(!lock.compareAndSet(false,true))return
         running.value=true;stop.set(false);message.value="Preparazione…"
         val app=c.applicationContext
@@ -94,11 +94,18 @@ internal object PlusLab {
                 reserved+=usd
             }
             try {
+                require(ids.isNotEmpty())
+                for(id in ids) {
+                    val row=PlusArchive.read(app,id)
+                    require(eligible(row))
+                    if(row.optBoolean("labWeek") && !needsAudio(app,id,row))throw LabError("Manca un audio della settimana. Nessuna prova rimossa")
+                }
                 val s=runBlocking { SettingsRepository(app).get() }
                 val open=s.sttProfiles["openai"]?.key.orEmpty().ifBlank { if(s.provider=="openai") s.apiKey else "" }
                 val groq=s.sttProfiles["groq"]?.key.orEmpty()
                 if(open.isBlank())throw LabError("Manca la chiave OpenAI in Voice & language")
                 if(groq.isBlank() && ids.any{needsAudio(app,it,PlusArchive.read(app,it))})throw LabError("Manca la chiave Groq in Voice & language")
+                var lastGroq=0L
                 for(id in ids) {
                     if(stop.get())break
                     val r=PlusArchive.read(app,id)
@@ -119,15 +126,22 @@ internal object PlusLab {
                         if(!lab.has("transcript")) {
                             require(PlusArchiveImport.validWave(f))
                             val seconds=(f.length()-44)/32000.0
+                            while(lastGroq!=0L && android.os.SystemClock.elapsedRealtime()-lastGroq<6200L && !stop.get()) Thread.sleep(200)
                             reserve(maxOf(10.0,seconds)*0.04/3600)
+                            lastGroq=android.os.SystemClock.elapsedRealtime()
                             lab.put("transcript",transcribe(f,groq)).put("seconds",seconds);persist()
                         }
                         runText("online",lab.getString("transcript"))
                     }
                     done++
                 }
-                update(if(stop.get()) "Interrotto · completate $done" else "Analisi completata · $done prove")
-            }catch(e:LabError){update(e.label+" · completate $done")}
+                if(stop.get() || done!=ids.size)throw LabError("Interrotto")
+                val report=summary(ids.map{PlusArchive.read(app,it)})
+                update("Verifica dello ZIP…")
+                try { PlusArchive.export(app,uri,PlusArchive.ExportMode.SELECTED,null,ids) }
+                catch(e:Exception) {throw LabError("Controlla lo ZIP e le prove rimaste. Verifica o pulizia incompleta")}
+                update("ZIP verificato · $done prove\n"+report)
+            }catch(e:LabError){update(e.label+" · completate $done. Controlla prima di condividere lo ZIP.")}
             catch(e:Exception){update("Analisi interrotta · completate $done. Controlla rete, modello e spazio.")}
             finally { android.os.Handler(android.os.Looper.getMainLooper()).post {running.value=false;lock.set(false)} }
         }
@@ -167,18 +181,27 @@ internal object PlusLab {
 }
 
 @Composable internal fun LabPanel(c:Context,rows:List<Pair<String,JSONObject>>) {
-    val choices=rows.filter{PlusLab.eligible(it.second)}
-    val pending=choices.filter{(id,r)->val v=r.optJSONObject("labResults")
-        v==null || !v.has("ibrida") || (PlusLab.needsAudio(c,id,r) && !v.has("online"))}
-    val audio=pending.count{(id,r)->PlusLab.needsAudio(c,id,r) && r.optJSONObject("labUsage")?.has("transcript")!=true}
-    var report by remember { mutableStateOf("") }
-    LaunchedEffect(rows) {report=withContext(Dispatchers.Default){PlusLab.summary(choices.map{it.second})}}
-    Text("Laboratorio",style=MaterialTheme.typography.titleMedium)
-    if(report.isNotBlank())Text(report)
+
+    val scope=rememberCoroutineScope()
+    val active=PlusArchive.week(c)
+    Text("Laboratorio · "+if(active) "settimana attiva" else "in pausa",style=MaterialTheme.typography.titleMedium)
     if(PlusLab.message.value.isNotBlank())Text(PlusLab.message.value)
-    if(PlusLab.running.value) TextButton(onClick={PlusLab.cancel()}) { Text("Ferma dopo la richiesta in corso") }
-    else if(pending.isNotEmpty()) {
-        Text("Invia $audio audio autorizzati a Groq e le trascrizioni a OpenAI. Esclude note e correzioni. Limite stimato 0,10 USD per avvio. Tieni aperta l’app.")
-        Button(onClick={PlusLab.launch(c,pending.map{it.first})}){Text("Analizza ${pending.size} prove selezionate")}
-    } else if(choices.isEmpty())Text("Salva e includi una dettatura offline. Per il confronto online seleziona anche l’audio.")
+    if(PlusLab.running.value) {
+        TextButton(onClick={PlusLab.cancel()}) { Text("Ferma dopo la richiesta in corso") }
+        return
+    }
+    if(active) {
+        Text("Dettatura offline. L’audio delle nuove prove è incluso quando le selezioni. Confronto solo con Esporta laboratorio.")
+        TextButton(onClick={PlusArchive.setWeek(c,false)}) { Text("Chiudi settimana") }
+    } else {
+        Text("Per 7 giorni salva audio e testo sul telefono. Le nuove prove incluse nello ZIP avranno anche l’audio. Nessun invio durante la dettatura.")
+        OutlinedButton(enabled=DictationHistory.keepHistory(c),onClick={
+            scope.launch {
+                val s=SettingsRepository(c.applicationContext).get()
+                if(s.sttProvider!="local" || s.provider!="local")
+                    PlusLab.message.value="Prima seleziona On-device e Polish locale."
+                else { PlusLab.message.value=""; PlusArchive.setWeek(c,true) }
+            }
+        }) { Text("Attiva 7 giorni offline") }
+    }
 }

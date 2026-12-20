@@ -425,6 +425,13 @@ try:
             android:label="Diagnostica dettatura" />
         <activity
             android:name=".PlusBackupActivity"''')
+    replace(review, '            val s = repo.get(); settings = s', """            val s = repo.get()
+            if (PlusArchive.week(this@RewriteActivity) && (s.sttProvider != "local" || s.provider != "local")) {
+                error = "Laboratorio attivo. Seleziona voce e Polish locali o chiudi la settimana."
+                stage = Stage.ERROR
+                return@LaunchedEffect
+            }
+            settings = s""")
     # Preserve the specific raw sample *before* vocabulary normalization, if the user opted in.
     replace(review, '    private var clipboardSnapshot: ClipData? = null',
         '''    private var clipboardSnapshot: ClipData? = null
