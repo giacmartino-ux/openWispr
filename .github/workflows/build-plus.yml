@@ -75,6 +75,8 @@ jobs:
           p.write_text(text.replace(old, 'applicationId = "it.giacmartino.openwispr.plus.preview"'))
           PY
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install Android toolchains
         run: |
           sdkmanager "platforms;android-36" "platform-tools" "build-tools;36.0.0" "ndk;25.1.8937393" "ndk;29.0.13113456" "cmake;3.22.1" "cmake;3.31.6"
