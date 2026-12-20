@@ -19,7 +19,8 @@ internal object PlusArchive {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private fun dir(c:Context)=File(c.noBackupFilesDir,"voice-review")
     private fun settings(c:Context)=c.getSharedPreferences("diagnostic_capture",0)
-    fun week(c:Context)=DictationHistory.keepHistory(c) && settings(c).getLong("labUntil",0)>System.currentTimeMillis()
+    fun weekEnd(c:Context)=settings(c).getLong("labUntil",0)
+    fun week(c:Context)=DictationHistory.keepHistory(c) && weekEnd(c)>System.currentTimeMillis()
     fun setWeek(c:Context,on:Boolean) {
         settings(c).edit().putLong("labUntil",if(on) System.currentTimeMillis()+604800000L else 0L).apply()
         refresh.value++
@@ -38,6 +39,20 @@ internal object PlusArchive {
                 refresh.value++
             }
         }
+    }
+    internal fun resetFiles(review:File,pending:File,feed:File) {
+        check(review.deleteRecursively())
+        check(pending.deleteRecursively())
+        check(!feed.exists() || feed.delete())
+    }
+    /** One-time fresh start requested for Plus 9. Never touches settings, models or learned corrections. */
+    @Synchronized fun resetOnce(c:Context) {
+        if(settings(c).getBoolean("freshLab9",false)) return
+        resetFiles(dir(c),File(c.filesDir,"pending_audio"),File(c.filesDir,"dictation_history.jsonl"))
+        val hist=c.getSharedPreferences("dictation_history",0)
+        check(hist.edit().clear().putBoolean("keep",true).commit())
+        last=null
+        check(settings(c).edit().putInt("mode",2).putLong("labUntil",System.currentTimeMillis()+604800000L).putBoolean("freshLab9",true).commit())
     }
     fun clear(c:Context) {
         configure(c,0)
@@ -79,6 +94,7 @@ internal object PlusArchive {
             .put("raw",s.raw).put("vocab",s.vocab).put("candidate",s.candidate).put("status",s.status)
             .put("result",s.result).put("delivery",s.delivery).put("profile",s.profile)
             .put("rules",PlusRules.current(c).version)
+        if(pcm!=null) obj.put("durationSec",pcm.size/16000.0)
         if(week(app)) obj.put("labWeek",true)
         submit {
             if(mode(app)==0) return@submit
@@ -132,7 +148,10 @@ internal object PlusArchive {
             if(note.isBlank()) row.remove("reviewNote") else row.put("reviewNote",note)
         }
         val old=row.optString("corrected",row.getString("result"))
-        if(markReviewed) row.put("corrected",corrected).put("reviewed",true)
+        if(markReviewed) {
+            if(old!=corrected) { row.remove("labRatings"); row.remove("labScores") }
+            row.put("corrected",corrected).put("reviewed",true)
+        }
         row.put("selected",selected).put("includeAudio",audio)
         if(markReviewed && reviewed(row) && corrected!=row.getString("result")) {
             val sample=CorrectionSample(row.getLong("timeMs"),row.getString("category"),row.getString("result"),corrected,true)
@@ -146,6 +165,15 @@ internal object PlusArchive {
         }
         write(c,id,row)
     }
+    fun rate(c:Context,id:String,votes:Map<String,Int>) {
+        val row=read(c,id)
+        check(!exported(row) && reviewed(row) && PlusLab.eligible(row) && !PlusLab.pending(c,id,row))
+        val modes=PlusLab.ratingModes(row)
+        require(modes.isNotEmpty() && votes.keys==modes.toSet() && votes.values.all{it in 0..10})
+        val json=JSONObject()
+        for((mode,vote) in votes) json.put(mode,vote)
+        write(c,id,row.put("labRatings",json))
+    }
     fun progress(c:Context,id:String,position:Int) {
         val row=read(c,id)
         if(exported(row))return
@@ -154,6 +182,10 @@ internal object PlusArchive {
     fun export(c:Context,uri:Uri,mode:ExportMode,only:String?,batch:List<String>?=null) {
         val keys=(batch ?: only?.let { listOf(it) } ?: ids(c)).filter { matches(read(c,it),mode) }
         require(keys.isNotEmpty())
+        if(mode==ExportMode.SELECTED) for(id in keys) {
+            val row=read(c,id)
+            check(!PlusLab.pending(c,id,row) && !PlusLab.needsRating(row))
+        }
         val hashes=mutableMapOf<String,ByteArray>()
         fun digest()=java.security.MessageDigest.getInstance("SHA-256")
         ZipOutputStream(checkNotNull(c.contentResolver.openOutputStream(uri,"wt")).buffered()).use { z ->
@@ -162,6 +194,8 @@ internal object PlusArchive {
                 val row=read(c,id)
                 row.remove("audio")
                 row.remove("audioPosition")
+                val metrics=PlusLab.metrics(row)
+                if(metrics.length()>0) row.put("labScores",metrics)
                 if(audioAllowed(row)) check(a.isFile)
                 if(audioAllowed(row) && a.isFile) {
                     z.putNextEntry(ZipEntry("$id.wav"))

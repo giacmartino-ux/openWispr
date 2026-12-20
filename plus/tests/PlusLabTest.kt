@@ -16,8 +16,16 @@ class PlusLabTest {
     @Test fun archivedProofDoesNotReenterQueue() {
         val row=JSONObject().put("id","test").put("timeMs",1L).put("selected",true)
             .put("corrected","Ciao.").put("raw","ciao").put("profile","Voce locale · Polish locale")
-            .put("labResults",JSONObject().put("offline","ciao").put("ibrida","Ciao.").put("online","Ciao."))
+            .put("result","ciao").put("labResults",JSONObject().put("offline","ciao").put("ibrida","Ciao.").put("online","Ciao."))
+            .put("labRatings",JSONObject().put("offline",0).put("ibrida",8).put("online",10))
+        assertEquals(listOf("offline","ibrida","online"),PlusLab.ratingModes(row))
+        assertTrue(PlusLab.ratingsComplete(row))
+        assertFalse(PlusLab.needsRating(row))
+        val notRated=JSONObject(row.toString()).apply{remove("labRatings")}
+        assertTrue(PlusLab.needsRating(notRated))
         val before=PlusLab.summary(listOf(row))
+        assertTrue(before.contains("Offline: 0,0/10"))
+        assertTrue(before.contains("Online: 10,0/10"))
         val receipt=PlusLab.receipt(row)
         assertTrue(PlusArchive.exported(receipt))
         assertTrue(PlusArchive.reviewed(receipt))

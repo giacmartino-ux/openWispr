@@ -420,6 +420,8 @@ try:
         '                                keepHistory = it\n                                if (!it) { PlusDiagnostics.clear(); PlusArchive.clear(context) }')
     replace(ui, '                                    DictationHistory.all(context).forEach',
         '                                    PlusDiagnostics.clear(); PlusArchive.clear(context)\n                                    DictationHistory.all(context).forEach')
+    replace(manifest, '    <application\n        android:allowBackup=',
+        '    <application\n        android:name=".PlusApplication"\n        android:allowBackup=')
     replace(manifest, '        <activity\n            android:name=".PlusBackupActivity"',
         '''        <activity android:name=".PlusDiagnosticsActivity" android:exported="false"
             android:label="Diagnostica dettatura" />

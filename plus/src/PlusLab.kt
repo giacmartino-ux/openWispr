@@ -129,7 +129,7 @@ internal object PlusLab {
                 val open=s.sttProfiles["openai"]?.key.orEmpty().ifBlank { if(s.provider=="openai") s.apiKey else "" }
                 val groq=s.sttProfiles["groq"]?.key.orEmpty()
                 if(open.isBlank())throw LabError("Manca la chiave OpenAI in Voice & language")
-                if(groq.isBlank() && ids.any{needsAudio(app,it,PlusArchive.read(app,it))})throw LabError("Manca la chiave Groq in Voice & language")
+                if(groq.isBlank() && ids.any{ val r=PlusArchive.read(app,it); needsAudio(app,it,r) && r.optJSONObject("labResults")?.has("online")!=true && r.optJSONObject("labUsage")?.has("transcript")!=true })throw LabError("Manca la chiave Groq in Voice & language")
                 var lastGroq=0L
                 for(id in ids) {
                     if(stop.get())break
@@ -176,16 +176,27 @@ internal object PlusLab {
         }
     }
     fun cancel(){stop.set(true)}
+    val modes=listOf("offline","ibrida","online")
+    fun ratingModes(r:JSONObject):List<String> = modes.filter { mode ->
+        if(mode=="offline") r.optString("result").isNotBlank() else r.optJSONObject("labResults")?.optString(mode)?.isNotBlank()==true
+    }
+    fun ratingsComplete(r:JSONObject):Boolean {
+        val ratings=r.optJSONObject("labRatings")?:return false
+        return ratingModes(r).isNotEmpty() && ratingModes(r).all { ratings.has(it) && ratings.optInt(it,-1) in 0..10 }
+    }
+    fun needsRating(r:JSONObject):Boolean = !PlusArchive.exported(r) && eligible(r) &&
+        r.optJSONObject("labResults")?.optString("ibrida")?.isNotBlank()==true && !ratingsComplete(r)
     fun receipt(r:JSONObject):JSONObject {
         val out=JSONObject().put("id",r.getString("id")).put("timeMs",r.getLong("timeMs")).put("exported",true)
         val metrics=metrics(r)
         if(metrics.length()>0)out.put("labScores",metrics)
+        r.optJSONObject("labRatings")?.let{out.put("labRatings",JSONObject(it.toString()))}
         r.optJSONObject("labUsage")?.let { u ->
             val copy=JSONObject(u.toString());copy.remove("transcript");out.put("labUsage",copy)
         }
         return out
     }
-    private fun metrics(r:JSONObject):JSONObject {
+    fun metrics(r:JSONObject):JSONObject {
         r.optJSONObject("labScores")?.let{return it}
         val result=JSONObject()
         val variants=r.optJSONObject("labResults")?:return result
@@ -198,34 +209,31 @@ internal object PlusLab {
         return result
     }
     fun summary(rows:List<JSONObject>):String {
-        val all=listOf("offline","ibrida","online")
-        var usd=0.0;var seconds=0.0
-        val scores=rows.map{metrics(it)}
-        val complete=scores.filter{r->all.all { r.has(it) }}
+        val votes=rows.mapNotNull{it.optJSONObject("labRatings")}
+        fun common(ms:List<String>)=votes.filter { v->ms.all{v.has(it) && v.optInt(it,-1) in 0..10} }
+        val triples=common(modes)
+        val compared=if(triples.isNotEmpty()) modes else modes.take(2)
+        val judged=if(triples.isNotEmpty()) triples else common(compared)
+        val labels=mapOf("offline" to "Offline", "ibrida" to "Ibrido", "online" to "Online")
+        var hybridUsd=0.0;var onlineUsd=0.0;var seconds=0.0
         for(r in rows) {
             val u=r.optJSONObject("labUsage")?:continue
-            for(k in listOf("ibrida","online"))usd+=u.optInt(k+"Input")*0.0000001+u.optInt(k+"Output")*0.0000005
+            hybridUsd+=u.optInt("ibridaInput")*0.0000001+u.optInt("ibridaOutput")*0.0000005
+            onlineUsd+=u.optInt("onlineInput")*0.0000001+u.optInt("onlineOutput")*0.0000005
             if(u.has("seconds"))seconds+=maxOf(10.0,u.optDouble("seconds",0.0))
         }
-        if(scores.none{it.length()>0})return ""
         return buildString {
-            fun compare(set:List<JSONObject>,modes:List<String>) {
-                val totals=IntArray(modes.size);val ready=IntArray(modes.size);val lex=IntArray(modes.size);val punct=IntArray(modes.size);val caps=IntArray(modes.size);val breaks=IntArray(modes.size);var words=0;var n=0
-                for(r in set) {
-                    if(!modes.all{r.has(it)})continue
-                    val values=modes.map{r.getJSONObject(it)}
-                    words+=values.first().getInt("words");n++
-                    values.forEachIndexed{i,v->totals[i]+=v.getInt("edits"); if(v.getInt("edits")==0)ready[i]++;lex[i]+=v.getInt("lexical");punct[i]+=v.getInt("punctuation");caps[i]+=v.getInt("casing");breaks[i]+=v.getInt("breaks")}
-                }
-                if(n>0 && words>0) {
-                    append("$n testi comuni · $words parole · modifiche ogni 100 parole (meno è meglio)\n")
-                    modes.forEachIndexed{i,m->append(m+" "+String.format(Locale.ITALY,"%.2f",100.0*totals[i]/words)+" · pronti "+ready[i]+"/"+n+"\n  Parole "+lex[i]+" · segni "+punct[i]+" · maiuscole "+caps[i]+" · a capo "+breaks[i]+"\n")}
-                    append("\n")
-                }
+            if(judged.isEmpty()) append("Nessun confronto valutato. Assegna i tuoi voti per vedere le medie.")
+            else {
+                append("Voti medi sui medesimi ${judged.size} testi (10 = come lo desideri)\n")
+                for(m in compared) append(labels.getValue(m)+": "+String.format(Locale.ITALY,"%.1f",judged.map{it.getInt(m)}.average())+"/10\n")
+                if(triples.isEmpty()) append("Online: in attesa di valutazioni confrontabili.\n")
+                else if(votes.size>triples.size) append("Altri ${votes.size-triples.size} confronti parziali esclusi dalla media a tre.\n")
             }
-            compare(complete,all)
-            if(scores.any{it.has("ibrida") && !it.has("online")})compare(scores,all.take(2))
-            append(String.format(Locale.ITALY,"Stima USD · OpenAI %.5f · Groq a tariffa piena %.5f",usd,seconds*0.04/3600))
+            fun cents(usd:Double)=String.format(Locale.ITALY,"%.3f",usd*100)
+            append("\nSpesa stimata del laboratorio (centesimi di dollaro)\n")
+            append("Offline: 0\nIbrido: "+cents(hybridUsd)+" · Online: "+cents(onlineUsd+seconds*0.04/3600)+"\n")
+            append("Totale: "+cents(hybridUsd+onlineUsd+seconds*0.04/3600)+". Tariffe piene, non fattura.")
         }
     }
 
@@ -235,7 +243,7 @@ internal object PlusLab {
 
     val scope=rememberCoroutineScope()
     val active=PlusArchive.week(c)
-    Text("Laboratorio · "+if(active) "settimana attiva" else "in pausa",style=MaterialTheme.typography.titleMedium)
+    Text(if(active) "Laboratorio attivo fino al "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(PlusArchive.weekEnd(c))) else "Laboratorio in pausa",style=MaterialTheme.typography.titleMedium)
     if(PlusLab.message.value.isNotBlank())Text(PlusLab.message.value)
     if(PlusLab.running.value) {
         TextButton(onClick={PlusLab.cancel()}) { Text("Ferma dopo la richiesta in corso") }
@@ -244,38 +252,20 @@ internal object PlusLab {
     val pending=rows.filter{(id,r)->PlusLab.pending(c,id,r)}
     val reviewed=rows.filter{PlusArchive.reviewed(it.second)}
     val selected=reviewed.filter{PlusArchive.include(it.second)}
-    val eligible=selected.filter{PlusLab.eligible(it.second)}
-    val receipts=reviewed.filter{PlusArchive.exported(it.second)}
-    fun hasResult(r:JSONObject,mode:String):Boolean =
-        r.optJSONObject("labResults")?.optString(mode)?.isNotBlank()==true ||
-            r.optJSONObject("labScores")?.has(mode)==true
-    val hybrid=reviewed.count{hasResult(it.second,"ibrida")}
-    val online=reviewed.count{hasResult(it.second,"online")}
-    val triples=reviewed.count{(_,r)->listOf("offline","ibrida","online").all{hasResult(r,it)}}
-    val toSend=pending.count{(id,r)->PlusLab.needsAudio(c,id,r) &&
-        r.optJSONObject("labResults")?.has("online")!=true &&
-        r.optJSONObject("labUsage")?.optString("transcript").isNullOrBlank()}
-    val audioPresent=selected.count{(id,_)->PlusArchive.audio(c,id).isFile}
-    Text("${reviewed.size} revisionate · ${receipts.size} già esportate · ${selected.size} da esportare")
-    Text("Risultati conservati: $hybrid ibridi · $online online · $triples confronti completi a tre")
-    Text("${pending.size} confronti da completare · $audioPresent registrazioni presenti tra le selezionate · $toSend audio da inviare a Groq")
-    val excluded=selected.size-eligible.size
-    if(excluded>0) Text("$excluded prove selezionate non idonee al laboratorio (profilo non offline, dati mancanti o laboratorio escluso). Le correzioni restano esportabili.")
+    val receipts=reviewed.count{PlusArchive.exported(it.second)}
+    val ratings=selected.count{(id,r)->!PlusLab.pending(c,id,r) && PlusLab.needsRating(r)}
+    val complete=reviewed.count{(_,r)-> r.optJSONObject("labRatings")?.let{v-> PlusLab.modes.all{v.optInt(it,-1) in 0..10}}==true}
+    Text("${reviewed.size} revisionate · ${pending.size} confronti da completare · $ratings da valutare")
+    Text("$complete valutazioni complete a tre · $receipts già esportate")
     var report by remember { mutableStateOf("") }
     LaunchedEffect(rows) {report=withContext(Dispatchers.Default){PlusLab.summary(rows.map{it.second})}}
-    if(report.isNotBlank()) {
-        Text(report)
-        TextButton(onClick={
-            val cb=c.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cb.setPrimaryClip(android.content.ClipData.newPlainText("Laboratorio",report))
-        }) { Text("Copia solo i numeri") }
-    }
+    if(report.isNotBlank()) Text(report)
     if(pending.isNotEmpty()) {
         Button(onClick={PlusLab.launch(c,pending.map{it.first})}){ Text("Completa confronti rimasti ("+pending.size+")") }
     }
     if(active) {
         Text("Dettatura offline · il salvataggio avvia il confronto. Puoi escludere l’audio nella revisione.")
-        TextButton(onClick={PlusArchive.setWeek(c,false)}) { Text("Chiudi settimana") }
+        TextButton(onClick={PlusArchive.setWeek(c,false)}) { Text("Termina laboratorio") }
     } else {
         Text("Per 7 giorni registra in locale. Al salvataggio invia il testo a OpenAI e, se selezionato, l’audio a Groq. Limite stimato 0,10 USD per avvio.")
         OutlinedButton(enabled=DictationHistory.keepHistory(c),onClick={

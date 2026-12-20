@@ -9,4 +9,6 @@ def check():
     d=report([dict(r,rating=4,labResults=dict(online='Come stai?',ibrida='Come stai.',offline='come stai.'))])
     assert d['online rispetto a ibrida']['vince']==1 and d['descrittivo']['offline']['gradimento']==4
     assert d['ibrida rispetto a offline']['risparmio_per100']==50
+    v=report([dict(r,labRatings=dict(offline=0,ibrida=8,online=10))])
+    assert v['voti_stessi_brani_0_10']=={'testi':1,'medie':{'offline':0,'ibrida':8,'online':10}}
 if __name__=='__main__':check()

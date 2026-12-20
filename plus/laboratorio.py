@@ -53,7 +53,7 @@ def mode(r):
     p=r.get('profile','')
     return next((m for m,t in zip(MODES,('Voce locale · Polish locale','Voce locale · Polish cloud','Voce cloud · Polish cloud')) if p.startswith(t)),'altro')
 def report(rows):
-    groups=defaultdict(Counter);pairs=[];days=set()
+    groups=defaultdict(Counter);pairs=[];days=set();votes=[]
     for r in rows:
         t=r['corrected'];d=delta(r['result'],t)
         if not d['parole_rif']:continue
@@ -61,12 +61,15 @@ def report(rows):
         if type(score)==int and score in range(1,6):d.update(voti=1,somma=score)
         groups[mode(r)].update(d)
         variants=r.get('labResults',{})
+        v=r.get('labRatings',{})
+        if isinstance(v,dict) and all(type(v.get(m))==int and 0<=v[m]<=10 for m in MODES):votes.append(v)
         if all(isinstance(variants.get(m),str) and variants[m].strip() for m in MODES):
             pairs.append({m:delta(variants[m],t) for m in MODES})
             days.add(datetime.fromtimestamp(r['timeMs']/1000,ZoneInfo('Europe/Rome')).date())
     def rates(c):
         return dict(c,per100=round(100*c['modifiche']/c['parole_rif'],2),gradimento=round(c['somma']/c['voti'],2) if c['voti'] else None)
     out={'descrittivo':{m:rates(c) for m,c in groups.items()},'terne':len(pairs),'giorni':len(days)}
+    out['voti_stessi_brani_0_10']={'testi':len(votes),'medie':{m:round(sum(v[m] for v in votes)/len(votes),2) for m in MODES} if votes else {}}
     if not pairs:return out
     out['stessi_brani']={m:rates(sum((p[m] for p in pairs),Counter())) for m in MODES}
     rng=random.Random(137)
