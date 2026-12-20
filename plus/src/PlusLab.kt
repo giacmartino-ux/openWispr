@@ -185,7 +185,7 @@ internal object PlusLab {
         return ratingModes(r).isNotEmpty() && ratingModes(r).all { ratings.has(it) && ratings.optInt(it,-1) in 0..10 }
     }
     fun needsRating(r:JSONObject):Boolean = !PlusArchive.exported(r) && eligible(r) &&
-        r.optJSONObject("labResults")?.optString("ibrida")?.isNotBlank()==true && !ratingsComplete(r)
+        r.optJSONObject("labResults")?.optString("ibrida")?.isNotBlank()==true && !r.optBoolean("skipVote") && !ratingsComplete(r)
     fun receipt(r:JSONObject):JSONObject {
         val out=JSONObject().put("id",r.getString("id")).put("timeMs",r.getLong("timeMs")).put("exported",true)
         val metrics=metrics(r)
@@ -209,11 +209,11 @@ internal object PlusLab {
         return result
     }
     fun summary(rows:List<JSONObject>):String {
-        val votes=rows.mapNotNull{it.optJSONObject("labRatings")}
-        fun common(ms:List<String>)=votes.filter { v->ms.all{v.has(it) && v.optInt(it,-1) in 0..10} }
-        val triples=common(modes)
+        val scored=rows.map{it to metrics(it)}
+        val triples=scored.filter{(_,v)->modes.all{v.has(it)}}
         val compared=if(triples.isNotEmpty()) modes else modes.take(2)
-        val judged=if(triples.isNotEmpty()) triples else common(compared)
+        val sample=if(triples.isNotEmpty())triples else scored.filter{(_,v)->compared.all{v.has(it)}}
+        val judged=sample.mapNotNull{it.first.optJSONObject("labRatings")}.filter{v->compared.all{v.optInt(it,-1) in 0..10}}
         val labels=mapOf("offline" to "Offline", "ibrida" to "Ibrido", "online" to "Online")
         var hybridUsd=0.0;var onlineUsd=0.0;var seconds=0.0
         for(r in rows) {
@@ -223,12 +223,28 @@ internal object PlusLab {
             if(u.has("seconds"))seconds+=maxOf(10.0,u.optDouble("seconds",0.0))
         }
         return buildString {
-            if(judged.isEmpty()) append("Nessun confronto valutato. Assegna i tuoi voti per vedere le medie.")
+            if(sample.isEmpty()) append("In attesa del primo confronto con il tuo testo corretto.\n")
             else {
-                append("Voti medi sui medesimi ${judged.size} testi (10 = come lo desideri)\n")
-                for(m in compared) append(labels.getValue(m)+": "+String.format(Locale.ITALY,"%.1f",judged.map{it.getInt(m)}.average())+"/10\n")
-                if(triples.isEmpty()) append("Online: in attesa di valutazioni confrontabili.\n")
-                else if(votes.size>triples.size) append("Altri ${votes.size-triples.size} confronti parziali esclusi dalla media a tre.\n")
+                val totals=compared.associateWith{m->sample.sumOf{it.second.getJSONObject(m).getInt("edits")}}
+                val best=totals.values.minOrNull()!!
+                val winners=compared.filter{totals[it]==best}
+                append(if(winners.size==1) "Più vicino al tuo testo: " else "Parità: ")
+                append(winners.joinToString(" e "){labels.getValue(it)}+"\n")
+                val words=sample.sumOf{it.second.getJSONObject("offline").getInt("words")}
+                append("Stessi brani: ${sample.size} · $words parole. Meno differenze è meglio.\n")
+                for(m in compared) {
+                    val lexical=sample.sumOf{it.second.getJSONObject(m).getInt("lexical")}
+                    val edits=totals.getValue(m)
+                    append(labels.getValue(m)+": $edits differenze ($lexical nelle parole, ${edits-lexical} nella forma)\n")
+                }
+                append("Ogni parola, segno, maiuscola o a capo diverso conta una volta.\n")
+                if(triples.isEmpty()) append("Online in attesa di un confronto completo.\n")
+                val other=scored.count{it.second.length()>0 || it.first.has("labResults")}-sample.size
+                if(other>0)append("Altri brani esclusi perché incompleti o troppo lunghi: $other.\n")
+                if(judged.isNotEmpty()) {
+                    append("\nI tuoi voti su ${judged.size} brani · separati dal confronto\n")
+                    for(m in compared) append(labels.getValue(m)+": "+String.format(Locale.ITALY,"%.1f",judged.map{it.getInt(m)}.average())+"/10\n")
+                }
             }
             fun cents(usd:Double)=String.format(Locale.ITALY,"%.3f",usd*100)
             append("\nSpesa stimata del laboratorio (centesimi di dollaro)\n")
@@ -243,7 +259,7 @@ internal object PlusLab {
 
     val scope=rememberCoroutineScope()
     val active=PlusArchive.week(c)
-    Text(if(active) "Laboratorio attivo fino al "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(PlusArchive.weekEnd(c))) else "Laboratorio in pausa",style=MaterialTheme.typography.titleMedium)
+
     if(PlusLab.message.value.isNotBlank())Text(PlusLab.message.value)
     if(PlusLab.running.value) {
         TextButton(onClick={PlusLab.cancel()}) { Text("Ferma dopo la richiesta in corso") }
@@ -254,9 +270,9 @@ internal object PlusLab {
     val selected=reviewed.filter{PlusArchive.include(it.second)}
     val receipts=reviewed.count{PlusArchive.exported(it.second)}
     val ratings=selected.count{(id,r)->!PlusLab.pending(c,id,r) && PlusLab.needsRating(r)}
-    val complete=reviewed.count{(_,r)-> r.optJSONObject("labRatings")?.let{v-> PlusLab.modes.all{v.optInt(it,-1) in 0..10}}==true}
-    Text("${reviewed.size} revisionate · ${pending.size} confronti da completare · $ratings da valutare")
-    Text("$complete valutazioni complete a tre · $receipts già esportate")
+    val complete=reviewed.count{(_,r)-> val v=r.optJSONObject("labResults")?:r.optJSONObject("labScores"); PlusLab.modes.all{v?.has(it)==true}}
+    Text("${reviewed.size} revisionate · ${pending.size} confronti da completare · $ratings con voto facoltativo")
+    Text("$complete confronti completi a tre · $receipts già esportate")
     var report by remember { mutableStateOf("") }
     LaunchedEffect(rows) {report=withContext(Dispatchers.Default){PlusLab.summary(rows.map{it.second})}}
     if(report.isNotBlank()) Text(report)

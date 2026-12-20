@@ -87,7 +87,7 @@ import java.util.Date
     val unselectedRows=rows.filter{PlusArchive.reviewed(it.second) && !PlusArchive.exported(it.second) && !PlusArchive.include(it.second)}
     val unfinished=exportRows.count{(id,r)->PlusLab.pending(c,id,r)}
     val unrated=exportRows.filter{(id,r)->!PlusLab.pending(c,id,r) && PlusLab.needsRating(r)}
-    val ready=exportRows.filter{(id,r)->!PlusLab.pending(c,id,r) && !PlusLab.needsRating(r) && (!PlusArchive.audioAllowed(r) || PlusArchive.audio(c,id).isFile)}
+    val ready=exportRows.filter{(id,r)->!PlusLab.pending(c,id,r) && (!PlusArchive.audioAllowed(r) || PlusArchive.audio(c,id).isFile)}
     TabRow(selectedTabIndex=tab) {
         listOf("Revisione","Risultati","Archivio").forEachIndexed { index,label ->
             Tab(selected=tab==index,onClick={tab=index;reopen=null},text={Text(label)})
@@ -95,7 +95,7 @@ import java.util.Date
     }
     val active=PlusArchive.week(c)
     Text(if(active) "Laboratorio attivo fino al "+DateFormat.getDateTimeInstance().format(Date(PlusArchive.weekEnd(c))) else "Laboratorio in pausa")
-    Text("${pendingRows.size} da correggere · ${unrated.size} da valutare · ${ready.size} pronti per ZIP")
+    Text("${pendingRows.size} da correggere · ${unrated.size} con voto facoltativo · ${ready.size} pronti per ZIP")
     if(tab==2) {
     TextButton(onClick={config=!config}) { Text((if(config) "Chiudi impostazioni" else "Impostazioni archivio")+
         " · "+listOf("Disattivato","Solo testo","Testo e audio").getOrElse(mode){"Disattivato"}) }
@@ -161,7 +161,7 @@ import java.util.Date
     if(tab==0 && toRate!=null && reopen==null) {
         val (id,row)=toRate
         key(id) {
-            Text("Da valutare · "+unrated.size+" prove",style=MaterialTheme.typography.titleMedium)
+            Text("Voto facoltativo · "+unrated.size+" prove",style=MaterialTheme.typography.titleMedium)
             val file=PlusArchive.audio(c,id)
             if(file.isFile) ReviewAudio(file.path,row.optInt("audioPosition")) { pos ->
                 PlusArchive.submit { if(PlusArchive.audio(c,id).exists()) PlusArchive.progress(c,id,pos) }
@@ -172,7 +172,7 @@ import java.util.Date
                     val saved=runCatching { PlusArchive.rate(c,id,votes);PlusArchive.read(c,id) }.getOrNull()
                     scope.launch {
                         busy=false;success=saved!=null
-                        notice=if(saved!=null) "Voti salvati. Prova pronta per lo ZIP." else "Voti non salvati. Riprova."
+                        notice=if(saved!=null) "Prova pronta per lo ZIP." else "Voti non salvati. Riprova."
                         if(saved!=null) rows=rows.map{if(it.first==id) id to saved else it}
                     }
                 }
@@ -200,7 +200,7 @@ import java.util.Date
         }
         var edit by rememberSaveable(id) { mutableStateOf(entry.optString("corrected",entry.getString("result"))) }
         var note by rememberSaveable(id) { mutableStateOf(entry.optString("reviewNote")) }
-        val inLab=if(already) entry.optBoolean("labIntent",entry.optBoolean("labWeek")) else entry.optBoolean("labWeek") || PlusArchive.week(c)
+        val inLab=PlusArchive.week(c) && (!already || entry.optBoolean("labIntent",false))
         var audioHere by rememberSaveable(id) { mutableStateOf(file.isFile && (if(already) PlusArchive.audioAllowed(entry) else inLab)) }
         fun save() {
             if(busy) return
@@ -247,7 +247,7 @@ import java.util.Date
         HorizontalDivider()
         Text(exportRows.size.toString()+" prove già corrette · "+exportRows.count{PlusArchive.audioAllowed(it.second) && PlusArchive.audio(c,it.first).isFile}+" con audio")
         if(unfinished>0) Text(unfinished.toString()+" confronti da completare. Le correzioni sono già conservate.")
-        if(unrated.isNotEmpty()) Text("${unrated.size} confronti da valutare.")
+        if(unrated.isNotEmpty()) Text("${unrated.size} confronti con voto facoltativo.")
         var showSaved by rememberSaveable { mutableStateOf(false) }
         TextButton(onClick={showSaved=!showSaved}) { Text(if(showSaved) "Chiudi prove salvate" else "Prove salvate") }
         if(showSaved) for((id,r) in exportRows) key(id) {
@@ -297,6 +297,7 @@ import java.util.Date
         Text(row.optJSONObject("labResults")?.optString("online").orEmpty())
         VoteChoice(online,busy){online=it}
     } else Text("Online non disponibile per questa prova: confronto soltanto testuale.")
+    TextButton(enabled=!busy,onClick={onSave(emptyMap())}) { Text("Continua senza votare") }
     val votes=mapOf("offline" to offline,"ibrida" to hybrid,"online" to online).filterKeys{it in modes}
     Button(enabled=!busy && votes.isNotEmpty() && votes.values.all{it in 0..10},onClick={onSave(votes)},modifier=Modifier.fillMaxWidth()) {Text("Salva voti")}
 }

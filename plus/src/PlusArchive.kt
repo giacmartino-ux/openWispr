@@ -52,7 +52,7 @@ internal object PlusArchive {
         val hist=c.getSharedPreferences("dictation_history",0)
         check(hist.edit().clear().putBoolean("keep",true).commit())
         last=null
-        check(settings(c).edit().putInt("mode",2).putLong("labUntil",System.currentTimeMillis()+604800000L).putBoolean("freshLab9",true).commit())
+        check(settings(c).edit().putLong("labUntil",System.currentTimeMillis()+604800000L).putBoolean("freshLab9",true).commit())
     }
     fun clear(c:Context) {
         configure(c,0)
@@ -149,7 +149,7 @@ internal object PlusArchive {
         }
         val old=row.optString("corrected",row.getString("result"))
         if(markReviewed) {
-            if(old!=corrected) { row.remove("labRatings"); row.remove("labScores") }
+            if(old!=corrected) { row.remove("skipVote"); row.remove("labRatings"); row.remove("labScores") }
             row.put("corrected",corrected).put("reviewed",true)
         }
         row.put("selected",selected).put("includeAudio",audio)
@@ -168,6 +168,11 @@ internal object PlusArchive {
     fun rate(c:Context,id:String,votes:Map<String,Int>) {
         val row=read(c,id)
         check(!exported(row) && reviewed(row) && PlusLab.eligible(row) && !PlusLab.pending(c,id,row))
+        if(votes.isEmpty()) {
+            write(c,id,row.put("skipVote",true))
+            return
+        }
+        row.remove("skipVote")
         val modes=PlusLab.ratingModes(row)
         require(modes.isNotEmpty() && votes.keys==modes.toSet() && votes.values.all{it in 0..10})
         val json=JSONObject()
@@ -184,7 +189,7 @@ internal object PlusArchive {
         require(keys.isNotEmpty())
         if(mode==ExportMode.SELECTED) for(id in keys) {
             val row=read(c,id)
-            check(!PlusLab.pending(c,id,row) && !PlusLab.needsRating(row))
+            check(!PlusLab.pending(c,id,row))
         }
         val hashes=mutableMapOf<String,ByteArray>()
         fun digest()=java.security.MessageDigest.getInstance("SHA-256")
