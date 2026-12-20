@@ -1,6 +1,7 @@
 package com.voicerewriter
 
 import android.content.Context
+import android.content.Intent
 import android.util.AtomicFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -33,6 +34,14 @@ internal class PlusBackupRepository(context: Context) {
             .put("parakeetHotwordsExperimental", s.parakeetHotwordsExperimental)
             .put("bubbleScale", BubblePrefs.scale(app).toDouble())
             .put("bubbleOpacity", BubblePrefs.opacity(app).toDouble())
+            .put("bubbleEnabled", BubblePrefs.enabled(app))
+            .put("bubbleSuspendedForBanking", BubblePrefs.suspendedForBanking(app))
+            .put("bubbleX", BubblePrefs.x(app)).put("bubbleY", BubblePrefs.y(app))
+            .put("keepHistory", DictationHistory.keepHistory(app))
+            .put("audioKeepDays", PendingAudio.keepDays(app))
+        PlusBackupCodec.safeEndpoint(s.customEndpoint)?.let { p.put("customEndpoint", it) }
+        PlusBackupCodec.safeEndpoint(SttProfiles.select(s.sttProfiles, "custom", s.sttLanguage).endpoint)
+            ?.let { p.put("sttCustomEndpoint", it) }
         val result = PlusBackupCodec.encode(PlusBackupCodec.Data(vocabulary.get(), tones.overrides(),
             CorrectionCorpus.all(app), p))
         require(result.toByteArray(Charsets.UTF_8).size <= PlusBackupCodec.MAX_BYTES) { "Backup troppo grande" }
@@ -50,49 +59,6 @@ internal class PlusBackupRepository(context: Context) {
         }
     }
 
-    private fun settingsFrom(s: Settings, p: JSONObject): Settings {
-        // A backup never supplies a URL or a secret. Do not send an existing key to a
-        // different provider; keep its provider/model until the user switches it manually.
-        val requested = p.optString("provider", s.provider)
-        val provider = requested.takeIf {
-            it in Defaults.PROVIDERS && (it != "custom" || s.customEndpoint.isNotBlank()) &&
-                (it == s.provider || s.apiKey.isBlank())
-        } ?: s.provider
-        val language = if (p.has("sttLanguage")) DictationLanguage.normalize(p.getString("sttLanguage")) else s.sttLanguage
-        var profiles = SttProfiles.restoreModels(s.sttProfiles, p.optJSONObject("sttModels"), language)
-        val desiredStt = p.optString("sttProvider", s.sttProvider)
-        // Old revision 2 backups had only the active model; merge that too.
-        if (SttProfiles.isKnown(desiredStt) && p.has("sttModel")) {
-            val old = SttProfiles.select(profiles, desiredStt, language)
-            profiles = SttProfiles.remember(profiles, desiredStt, old.copy(model = p.getString("sttModel")), language)
-        }
-        val stt = desiredStt.takeIf {
-            SttProfiles.isKnown(it) && (it != "custom" || SttProfiles.select(profiles, it, language).endpoint.isNotBlank())
-        } ?: s.sttProvider
-        val active = SttProfiles.select(profiles, stt, language)
-        return s.copy(
-            provider = provider,
-            model = if (provider == requested) p.optString("model", s.model) else s.model,
-            voice = p.optString("voice", s.voice),
-            antiAI = p.optBoolean("antiAI", s.antiAI),
-            temperature = p.optDouble("temperature", s.temperature).coerceIn(0.0, 1.0),
-            sttProvider = stt,
-            sttModel = active.model, sttKey = active.key, sttEndpoint = active.endpoint,
-            sttProfiles = profiles, sttLanguage = language,
-            paragraphMaxSentences = p.optInt("paragraphMaxSentences", s.paragraphMaxSentences).coerceIn(2, 4),
-            spokenBreakCommands = p.optBoolean("spokenBreakCommands", s.spokenBreakCommands),
-            defaultMode = p.optString("defaultMode", s.defaultMode).takeIf { it == "dictate" || it == "rewrite" } ?: s.defaultMode,
-            deterministicCleanup = p.optBoolean("deterministicCleanup", s.deterministicCleanup),
-            autoCapitalize = p.optBoolean("autoCapitalize", s.autoCapitalize),
-            polishLevel = if (p.has("polishLevel")) PolishLevel.from(p.getString("polishLevel")) else s.polishLevel,
-            formattingMode = if (p.has("formattingMode")) FormattingMode.from(p.getString("formattingMode")) else s.formattingMode,
-            vadAutoStop = p.optBoolean("vadAutoStop", s.vadAutoStop),
-            reviewBeforeInsert = p.optBoolean("reviewBeforeInsert", s.reviewBeforeInsert),
-            bubbleOnlyOnFields = p.optBoolean("bubbleOnlyOnFields", s.bubbleOnlyOnFields),
-            parakeetHotwordsExperimental = p.optBoolean("parakeetHotwordsExperimental", s.parakeetHotwordsExperimental),
-        )
-    }
-
     /** Merge by canonical term and exact example; validate before any write, preserve existing data. */
     suspend fun restore(data: PlusBackupCodec.Data, restoreSettings: Boolean, recoverWords: Boolean): Result =
         withContext(Dispatchers.IO) {
@@ -102,12 +68,17 @@ internal class PlusBackupRepository(context: Context) {
             val oldSettings = preferences.get()
             val oldScale = BubblePrefs.scale(app)
             val oldOpacity = BubblePrefs.opacity(app)
+            val oldX = BubblePrefs.x(app); val oldY = BubblePrefs.y(app)
+            val oldEnabled = BubblePrefs.enabled(app)
+            val oldSuspended = BubblePrefs.suspendedForBanking(app)
+            val oldHistory = DictationHistory.keepHistory(app)
+            val oldAudioDays = PendingAudio.keepDays(app)
             val recovered = if (recoverWords && data.legacy) PlusBackupCodec.recoveredWords(data.samples) else emptyList()
             val newWords = PlusBackupCodec.mergeVocab(oldWords, data.vocab + recovered)
             val newSamples = PlusBackupCodec.mergeSamples(oldSamples, data.samples)
             val newTones = oldTones + data.tones
             val p = data.settings?.takeIf { restoreSettings }
-            val newSettings = if (p != null) settingsFrom(oldSettings, p) else oldSettings
+            val newSettings = if (p != null) PlusBackupSettings.restore(oldSettings, p) else oldSettings
             var wordsWritten = false
             var tonesWritten = false
             var samplesWritten = false
@@ -123,6 +94,15 @@ internal class PlusBackupRepository(context: Context) {
                     preferences.save(newSettings)
                     if (p.has("bubbleScale")) BubblePrefs.setScale(app, p.getDouble("bubbleScale").toFloat())
                     if (p.has("bubbleOpacity")) BubblePrefs.setOpacity(app, p.getDouble("bubbleOpacity").toFloat())
+                    if (p.has("bubbleX") && p.has("bubbleY")) BubblePrefs.setPosition(app, p.getInt("bubbleX"), p.getInt("bubbleY"))
+                    if (p.has("bubbleEnabled")) BubblePrefs.setEnabled(app, p.getBoolean("bubbleEnabled"))
+                    if (p.has("bubbleSuspendedForBanking")) BubblePrefs.setSuspendedForBanking(app, p.getBoolean("bubbleSuspendedForBanking"))
+                    if (BubblePrefs.suspendedForBanking(app)) BubblePrefs.setEnabled(app, false)
+                    if (p.has("keepHistory")) DictationHistory.setKeepHistory(app, p.getBoolean("keepHistory"))
+                    if (p.has("audioKeepDays")) {
+                        val days = p.getInt("audioKeepDays")
+                        if (days in setOf(0, 7, 30, 90)) PendingAudio.setKeepDays(app, days, pruneNow = false)
+                    }
                 }
             } catch (e: Exception) {
                 // Best-effort rollback across the independent existing stores.
@@ -133,9 +113,16 @@ internal class PlusBackupRepository(context: Context) {
                     if (settingsWritten) runCatching {
                         preferences.save(oldSettings)
                         BubblePrefs.setScale(app, oldScale); BubblePrefs.setOpacity(app, oldOpacity)
+                        BubblePrefs.setPosition(app, oldX, oldY)
+                        BubblePrefs.setEnabled(app, oldEnabled); BubblePrefs.setSuspendedForBanking(app, oldSuspended)
+                        DictationHistory.setKeepHistory(app, oldHistory)
+                        PendingAudio.setKeepDays(app, oldAudioDays, pruneNow = false)
                     }
                 }
                 throw e
+            }
+            if (p != null && (p.has("bubbleX") || p.has("bubbleEnabled") || p.has("bubbleSuspendedForBanking"))) {
+                withContext(Dispatchers.Main) { app.stopService(Intent(app, BubbleService::class.java)) }
             }
             Result(newWords.size, if (samplesWritten) newSamples.size else oldSamples.size, newTones.size, p != null)
         }
