@@ -29,6 +29,7 @@ internal class PlusBackupRepository(context: Context) {
             .put("deterministicCleanup", s.deterministicCleanup).put("autoCapitalize", s.autoCapitalize)
             .put("polishLevel", s.polishLevel.key).put("formattingMode", s.formattingMode.key)
             .put("paragraphMaxSentences", s.paragraphMaxSentences).put("spokenBreakCommands", s.spokenBreakCommands)
+            .put("italianPrecision", s.italianPrecision)
             .put("vadAutoStop", s.vadAutoStop).put("reviewBeforeInsert", s.reviewBeforeInsert)
             .put("bubbleOnlyOnFields", s.bubbleOnlyOnFields)
             .put("parakeetHotwordsExperimental", s.parakeetHotwordsExperimental)

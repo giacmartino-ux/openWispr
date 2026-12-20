@@ -30,35 +30,9 @@ public final class PlusFormatter {
     private static final Pattern WORDS = Pattern.compile("\\s+");
     private static final Pattern LIST = Pattern.compile("^\\s*(?:[-*•]\\s+|\\d+[.)]\\s+)");
 
-    // Only standalone, punctuation-delimited editing commands. Never replace "l'a capo",
-    // "andare a capo", "si va a capo", quoted mentions or words inside a sentence.
-    private static final Pattern BREAK_COMMAND = Pattern.compile(
-        "(^[ \t]*|[.!?;:,][ \t]*|\\n[ \t]*)(?:a[ \t]+capo|accapo|la[ \t]+capo|"
-        + "vai[ \t]+(?:a[ \t]+capo|accapo)|nuov[oa][ \t]+(?:paragrafo|riga))"
-        + "(?=[ \t]*(?:[.!?;:,]|\\n|$))[ \t]*(?:[.!?;:,]+)?[ \t]*",
-        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-
     public static String spokenBreaks(String input, boolean enabled, boolean codeContext) {
         if (input == null || input.isEmpty() || !enabled || codeContext) return input;
-        String text = input.replace("\r\n", "\n").replace('\r', '\n');
-        boolean applied = false;
-        // A second pass also handles two consecutive commands that shared a separator.
-        for (int pass = 0; pass < 100; pass++) {
-            Matcher matcher = BREAK_COMMAND.matcher(text);
-            StringBuffer out = new StringBuffer();
-            boolean changed = false;
-            while (matcher.find()) {
-                changed = true;
-                String prefix = matcher.group(1).trim();
-                String keep = prefix.matches("[.!?]") ? prefix : "";
-                matcher.appendReplacement(out, Matcher.quoteReplacement(keep + "\n"));
-            }
-            if (!changed) return !applied ? input : (text.trim().isEmpty() ? "\n" : text);
-            applied = true;
-            matcher.appendTail(out);
-            text = out.toString();
-        }
-        return text;
+        return ItalianCommands.apply(input);
     }
 
     /** Narrow, context-bound repair for the specific recurring Italian recognition error. */

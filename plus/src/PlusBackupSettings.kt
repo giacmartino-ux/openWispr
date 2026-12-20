@@ -36,6 +36,7 @@ internal object PlusBackupSettings {
             sttModel = active.model, sttKey = active.key, sttEndpoint = active.endpoint,
             sttProfiles = profiles, sttLanguage = language,
             paragraphMaxSentences = p.optInt("paragraphMaxSentences", s.paragraphMaxSentences).coerceIn(2, 4),
+            italianPrecision = p.optBoolean("italianPrecision", s.italianPrecision),
             spokenBreakCommands = p.optBoolean("spokenBreakCommands", s.spokenBreakCommands),
             defaultMode = p.optString("defaultMode", s.defaultMode).takeIf { it == "dictate" || it == "rewrite" } ?: s.defaultMode,
             deterministicCleanup = p.optBoolean("deterministicCleanup", s.deterministicCleanup),

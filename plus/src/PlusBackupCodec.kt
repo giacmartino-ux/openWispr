@@ -36,7 +36,7 @@ internal object PlusBackupCodec {
     private val strings = setOf("provider", "model", "voice", "sttProvider", "sttModel",
         "sttLanguage", "defaultMode", "polishLevel", "formattingMode")
     private val booleans = setOf("antiAI", "deterministicCleanup", "autoCapitalize", "vadAutoStop",
-        "reviewBeforeInsert", "bubbleOnlyOnFields", "parakeetHotwordsExperimental", "spokenBreakCommands",
+        "reviewBeforeInsert", "bubbleOnlyOnFields", "parakeetHotwordsExperimental", "spokenBreakCommands", "italianPrecision",
         "bubbleEnabled", "bubbleSuspendedForBanking", "keepHistory")
     private val numbers = setOf("temperature", "bubbleScale", "bubbleOpacity", "paragraphMaxSentences", "bubbleX", "bubbleY", "audioKeepDays")
 

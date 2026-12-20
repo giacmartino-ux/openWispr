@@ -8,7 +8,7 @@ import org.junit.Test
 class PlusBackupCodecTest {
     @Test fun backupRoundTripAndSecretsOmitted() {
         val prefs = JSONObject().put("sttLanguage", "it").put("formattingMode", "paragraphs")
-            .put("temperature", 0.2).put("paragraphMaxSentences", 2).put("spokenBreakCommands", true)
+            .put("temperature", 0.2).put("paragraphMaxSentences", 2).put("spokenBreakCommands", true).put("italianPrecision", false)
             .put("sttModels", JSONObject().put("local", "parakeet-ml").put("openai", "gpt-transcribe").put("apiKey", "secret-model"))
             .put("apiKey", "secret123").put("sttKey", "secret456")
             .put("customEndpoint", "https://private.example/?key=secret789")
@@ -30,6 +30,9 @@ class PlusBackupCodecTest {
         assertFalse(decoded.settings.has("apiKey"))
         assertEquals(2, decoded.settings.getInt("paragraphMaxSentences"))
         assertTrue(decoded.settings.getBoolean("spokenBreakCommands"))
+        assertFalse(decoded.settings.getBoolean("italianPrecision"))
+        assertFalse(PlusBackupSettings.restore(Settings(italianPrecision = true), decoded.settings).italianPrecision)
+        assertTrue(PlusBackupSettings.restore(Settings(italianPrecision = true), JSONObject()).italianPrecision)
         assertEquals("parakeet-ml", decoded.settings.getJSONObject("sttModels").getString("local"))
     }
 

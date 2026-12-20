@@ -5,6 +5,9 @@ public final class FormatterCheck {
         count++;
         if (!expected.equals(actual)) throw new AssertionError("Expected: ["+expected+"]\nActual: ["+actual+"]");
     }
+    private static String fix(String s) { return ItalianPunctuation.repair(s); }
+    private static String cmd(String s) { return PlusFormatter.spokenBreaks(s, true, false); }
+    private static String keep(String a, String b) { return String.valueOf(ItalianPunctuation.faithful(a,b)); }
     public static void main(String[] args) {
         test("Oggi sto bene. come stai?", PlusFormatter.format("Oggi sto bene. come stai?", FormattingMode.ORIGINAL, true, false));
         test("Oggi sto bene.\nCome stai?\nBene!", PlusFormatter.format("Oggi sto bene. come stai? bene!", FormattingMode.SENTENCES, true, false));
@@ -36,6 +39,74 @@ public final class FormatterCheck {
         test("Vediamo se funziona l'a capo regolare.", PlusFormatter.fixItalianBreakNoun("Vediamo se funziona la capo regolare."));
         test("La capo del gruppo.", PlusFormatter.fixItalianBreakNoun("La capo del gruppo."));
         test("L'a capo automatico è utile.", PlusFormatter.fixItalianBreakNoun("La capo automatico è utile."));
+        // Synthetic regression pairs keep personal transcripts out of source control.
+        test("Occorre che sappiano di essere ascoltati.", fix("Occorre che sappiano.\nDi essere ascoltati."));
+        test("Cerchiamo di. Ho fatto una pausa.", fix("Cerchiamo di. Ho fatto una pausa."));
+        test("Penso di poter tornare.", fix("Penso. Di poter tornare."));
+        test("Vorrei capire bene.", fix("Vorrei. Capire bene."));
+        test("Lei ha detto di sì.", fix("Lei ha. Detto di sì."));
+        test("Capita che ho un dubbio.", fix("Capita che. Ho un dubbio."));
+        test("Forse non ti rendi conto.", fix("Forse non. Ti rendi conto."));
+        test("Vanno sottoposti a questo tipo di verifica.", fix("Vanno sottoposti. A questo tipo di verifica."));
+        test("Una barca a vela che naviga.", fix("Una barca? A vela che naviga."));
+        test("Che barca? A vela.", fix("Che barca? A vela."));
+        test("Cambiamo tema, perché voglio parlarti della barca a vela che ho visto.", fix("Cambiamo tema. Perché voglio parlarti della barca? A vela che ho visto."));
+        test("Perché vuoi partire?", fix("Perché vuoi partire?"));
+        test("Abbiamo dormito solo tre ore.", fix("Abbiamo dormito. Solo tre ore."));
+        test("Ho atteso appena un minuto.", fix("Ho atteso.\nAppena un minuto."));
+        test("Tremava dal freddo.", fix("Tremava. Dal freddo."));
+        test("Ho dormito. Solo tu sai perché.", fix("Ho dormito. Solo tu sai perché."));
+        test("Ciao, Anna. Tutto bene!", fix("Ciao Anna. Tutto bene!"));
+        test("Nessuna notizia. Da ieri ho ripreso.", fix("Nessuna notizia Da ieri ho ripreso."));
+        test("Io sono pronto.", fix("Io, sono pronto."));
+        test("Lui, credo, verrà.", fix("Lui, credo, verrà."));
+        test("Tutti quelli che vengono restano.", fix("Tutti quelli che vengono restano."));
+        test("Come stai? Dove sei? E tu?", fix("Come stai. Dove sei. E tu."));
+        test("Come stai? dove sei?", fix("Come stai, dove sei."));
+        test("Come stai? Quando vieni?", fix("Come stai Quando vieni."));
+        test("Ti piace? vorrei sapere di più.", fix("Ti piace, vorrei sapere di più."));
+        test("Tornerai, vero?", fix("Tornerai, vero."));
+        test("Quanto costa?", fix("Quanto costa"));
+        test("Io sto bene, e tu?", fix("Io sto bene, e tu."));
+        test("Vorrei sapere come stai.", fix("Vorrei sapere come stai."));
+        test("Dimmi dove sei.", fix("Dimmi dove sei."));
+        test("Non so quando torni.", fix("Non so quando torni."));
+        test("La porta è aperta.", fix("La porta è aperta."));
+        test("È aperta?", fix("È aperta?"));
+        test("Verrò perché posso.", fix("Verrò perché posso."));
+        test("Ho preso pane, latte e uova. Poi riparto.", fix("Ho preso pane. Latte e uova. Poi riparto."));
+        test("Ci servono tre cose: pane, latte, uova.", fix("Ci servono tre cose. Pane, latte. Uova."));
+        test("Ecco i nomi: Anna, Luca e Sara.", fix("Ecco i nomi. Anna. Luca e Sara."));
+        test("Servono le chiavi, i fogli e le penne.", fix("Servono le chiavi. I fogli e le penne."));
+        test("Devo comprare pane, burro, latte e uova.", fix("Devo comprare pane, burro. Latte e uova."));
+        test("Ho comprato il pane. Poi sono uscito.", fix("Ho comprato il pane. Poi sono uscito."));
+        test("La lista della spesa è qui.", fix("La lista della spesa è qui."));
+        test("1. Prima cosa.\n2. Come stai.", fix("1. Prima cosa.\n2. Come stai."));
+        test("«Come stai.»", fix("«Come stai.»"));
+        test("Ciao!\nCome stai?\nPunto\n", cmd("Ciao, punto esclamativo vai a capo. Come stai punto interrogativo a capo. Punto nuova riga."));
+        test("È aperta?", cmd("È aperta. Punto interrogativo."));
+        test("Bene!", cmd("Bene punto esclamativo."));
+        test("!\n?\npunto\n", cmd("punto esclamativo vai a capo, punto interrogativo a capo punto nuova riga"));
+        test("Punto.", cmd("Punto."));
+        test("Il punto interrogativo.", cmd("Il punto interrogativo."));
+        test("Non andare a capo.", cmd("Non andare a capo."));
+        test("Una nuova riga.", cmd("Una nuova riga."));
+        test("«Punto esclamativo.»", cmd("«Punto esclamativo.»"));
+        test("Ciao punto esclamativo.", PlusFormatter.spokenBreaks("Ciao punto esclamativo.", false, false));
+        test("Ciao punto esclamativo.", PlusFormatter.spokenBreaks("Ciao punto esclamativo.", true, true));
+        test("Sappiano.\nDi essere qui.", ItalianPunctuation.finish("Sappiano.\nDi essere qui.", true));
+        test("true", keep("ciao come stai", "Ciao, come stai?"));
+        test("false", keep("Non vengo.", "Vengo."));
+        test("false", keep("Benissimo, benissimo. Andiamo.", "Benissimo. Andiamo."));
+        test("false", keep("La casa è qui.", "La casa è qui. Ciao."));
+        test("false", keep("Dove sei?", "Dove sei."));
+        test("false", keep("Costa 1,50.", "Costa 1.50."));
+        test("false", keep("Dico un nome.", "Dico nome un."));
+        test("false", keep("Torno a Roma.", "Torno a roma."));
+        test("false", keep("Buongiorno.", "Tone for this app: casual. Buongiorno."));
+        test("true", String.valueOf(ItalianPunctuation.echoesPrompt("Ciao.", "This is a raw speech-to-text transcript. Ciao.")));
+        test("false", String.valueOf(ItalianPunctuation.echoesPrompt("Dico Tone for this app", "Dico Tone for this app.")));
+        test("Come stai?\nDove sei?", PlusFormatter.format(fix("Come stai. Dove sei."), FormattingMode.PARAGRAPHS, true, false, 2));
         System.out.println("OK: " + count + " formatter tests");
     }
 }

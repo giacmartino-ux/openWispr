@@ -330,6 +330,275 @@ try:
     tone = java / "AppToneActivity.kt"
     replace(tone, '        AppContext.Category.SOCIAL, AppContext.Category.NOTES,',
         '        AppContext.Category.SOCIAL, AppContext.Category.NOTES,\n        AppContext.Category.GENERIC,')
+    # Revision 5: independent switch with backward-compatible restore.
+    replace(settings, '    val spokenBreakCommands: Boolean = true,',
+        '    val spokenBreakCommands: Boolean = true,\n    val italianPrecision: Boolean = true,')
+    replace(settings, '        val SPOKEN_BREAKS = booleanPreferencesKey("plusSpokenBreaks")',
+        '        val SPOKEN_BREAKS = booleanPreferencesKey("plusSpokenBreaks")\n'
+        '        val ITALIAN_PRECISION = booleanPreferencesKey("plusItalianPrecision")')
+    replace(settings, '            spokenBreakCommands = p[Keys.SPOKEN_BREAKS] ?: defaults.spokenBreakCommands,',
+        '            spokenBreakCommands = p[Keys.SPOKEN_BREAKS] ?: defaults.spokenBreakCommands,\n'
+        '            italianPrecision = p[Keys.ITALIAN_PRECISION] ?: true,')
+    replace(settings, '            p[Keys.SPOKEN_BREAKS] = s.spokenBreakCommands',
+        '            p[Keys.SPOKEN_BREAKS] = s.spokenBreakCommands\n'
+        '            p[Keys.ITALIAN_PRECISION] = s.italianPrecision')
+    replace(ui, '    var spokenBreakCommands by remember { mutableStateOf(true) }',
+        '    var spokenBreakCommands by remember { mutableStateOf(true) }\n'
+        '    var italianPrecision by remember { mutableStateOf(true) }')
+    replace(ui, '        spokenBreakCommands = s.spokenBreakCommands',
+        '        spokenBreakCommands = s.spokenBreakCommands\n        italianPrecision = s.italianPrecision')
+    replace(ui, '        paragraphMaxSentences = paragraphMaxSentences, spokenBreakCommands = spokenBreakCommands,',
+        '        paragraphMaxSentences = paragraphMaxSentences, spokenBreakCommands = spokenBreakCommands,\n'
+        '        italianPrecision = italianPrecision,')
+    replace(ui, '                                    ToggleRowBare("Comandi vocali a capo", spokenBreakCommands)',
+        '''                                    if (sttLanguage == "it") {
+                                        ToggleRowBare("Precisione italiano", italianPrecision) { italianPrecision = it; persist() }
+                                        Text("Più contesto per Parakeet, controllo di frasi, domande ed elenchi. Il Polish deve conservare le parole. Può richiedere più tempo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Spacer(Modifier.height(10.dp))
+                                    }
+                                    ToggleRowBare("Comandi vocali italiani", spokenBreakCommands)''')
+    replace(ui, 'In italiano: pronuncia A capo, Nuova riga o Nuovo paragrafo come comando separato. Per proteggere gli a capo espliciti, queste dettature non vengono riscritte dal modello AI.',
+        'Pronuncia «punto interrogativo», «punto esclamativo», «a capo», «vai a capo», «nuova riga» o «nuovo paragrafo» come comandi separati. «Punto» resta una parola. Con comandi riconosciuti il Polish viene saltato.')
+    replace(ui, '                        NavRow("Help & feedback",',
+        '''                        NavRow("Diagnostica dettatura", "Confronta una prova per 15 minuti") {
+                            context.startActivity(Intent(context, PlusDiagnosticsActivity::class.java))
+                        }
+                        Divider()
+                        NavRow("Help & feedback",''')
+    replace(ui, '                                keepHistory = it',
+        '                                keepHistory = it\n                                if (!it) PlusDiagnostics.clear()')
+    replace(ui, '                                    DictationHistory.all(context).forEach',
+        '                                    PlusDiagnostics.clear()\n                                    DictationHistory.all(context).forEach')
+    replace(manifest, '        <activity\n            android:name=".PlusBackupActivity"',
+        '''        <activity android:name=".PlusDiagnosticsActivity" android:exported="false"
+            android:label="Diagnostica dettatura" />
+        <activity
+            android:name=".PlusBackupActivity"''')
+    # Preserve the specific raw sample *before* vocabulary normalization, if the user opted in.
+    replace(review, '    private var clipboardSnapshot: ClipData? = null',
+        '''    private var clipboardSnapshot: ClipData? = null
+    private var diagnosticTicket = -1L
+    private var diagnosticRaw = ""
+    private var diagnosticVocab = ""
+    private var diagnosticModel: String? = null
+    private var diagnosticStatus = ""
+    private var diagnosticProfile = ""
+    private var dictatedCommands = false''')
+    replace(review, '                    val guardHindi = isTransliteratingModel(s)',
+        '''                    diagnosticTicket = PlusDiagnostics.begin()
+                    diagnosticRaw = if (diagnosticTicket >= 0) raw else ""
+                    val guardHindi = isTransliteratingModel(s)''')
+    replace(review, '            transcript = spoken; output = ""; error = null; notice = null',
+        '''            transcript = spoken; output = ""; error = null; notice = null
+            diagnosticVocab = if (diagnosticTicket >= 0) spoken else ""
+            diagnosticModel = null
+            diagnosticStatus = "Polish non eseguito"
+            diagnosticProfile = (if (s.sttProvider == "local") "Voce locale" else "Voce cloud") +
+                " · " + (if (s.provider == "local") "Polish locale" else "Polish cloud") +
+                " · " + s.polishLevel.label + " · " + s.formattingMode.label
+            dictatedCommands = false''')
+    replace(review, '        if (!enqueued) setClipboard(result)',
+        '''        if (!enqueued) setClipboard(result)
+        if (diagnosticTicket >= 0) {
+            PlusDiagnostics.save(diagnosticTicket, diagnosticRaw, diagnosticVocab, diagnosticModel,
+                diagnosticStatus, result, diagnosticProfile,
+                if (enqueued) PlusDiagnostics.PENDING else "Copiato negli appunti")
+            diagnosticTicket = -1L
+            diagnosticRaw = ""; diagnosticVocab = ""; diagnosticModel = null
+        }''')
+    service = java / "OpenWisprAccessibilityService.kt"
+    replace(service, '                setClipboard(t)\n                // Say what happened.',
+        '''                setClipboard(t)
+                PlusDiagnostics.delivered(t, "Nessun campo disponibile. Copiato negli appunti")
+                // Say what happened.''')
+    replace(service, '            // Worth distinguishing: the paste path leaves the dictation on the clipboard,',
+        '''            PlusDiagnostics.delivered(text, if (viaPaste) "Incollato nel campo" else "Inserito nel campo")
+            // Worth distinguishing: the paste path leaves the dictation on the clipboard,''')
+    replace(review, '            if (explicit != cleaned) { toReview(explicit); return }',
+        '''            if (explicit != cleaned) {
+                dictatedCommands = true
+                diagnosticStatus = "Polish saltato per conservare i comandi vocali"
+                toReview(explicit); return
+            }''')
+    replace(controller, '            emit(settings, explicit)', '            emit(settings, explicit, explicitCommands = true)')
+    replace(controller, '    private fun emit(settings: Settings, text: String) {',
+        '    private fun emit(settings: Settings, text: String, explicitCommands: Boolean = false) {')
+    replace(controller, '''text = PlusFormatter.format(
+                    if (settings.sttLanguage == "it" && settings.formattingMode != FormattingMode.ORIGINAL && category != AppContext.Category.CODE) PlusFormatter.fixItalianBreakNoun(text) else text,
+                    settings.formattingMode, settings.autoCapitalize, category == AppContext.Category.CODE, settings.paragraphMaxSentences),''',
+        '''text = settings.plusFormat(text, category == AppContext.Category.CODE, explicitCommands),''')
+    replace(review, '''            val text = settings?.let {
+                val fixed = if (it.sttLanguage == "it" && it.formattingMode != FormattingMode.ORIGINAL && dictationCategory != AppContext.Category.CODE) PlusFormatter.fixItalianBreakNoun(rawText) else rawText
+                PlusFormatter.format(fixed, it.formattingMode, it.autoCapitalize, dictationCategory == AppContext.Category.CODE, it.paragraphMaxSentences)
+            } ?: rawText''',
+        '''            val text = settings?.plusFormat(rawText, dictationCategory == AppContext.Category.CODE, dictatedCommands) ?: rawText''')
+    # Preserve intentional repetitions. Reject lossy or fabricated polish in both voice paths.
+    rewrite_engine = java / "RewriteEngine.kt"
+    replace(rewrite_engine, '    fun cleanOutput(s: String): String {',
+        '''    fun cleanOutput(s: String): String = cleanOutput(s, false)
+
+    fun cleanOutput(s: String, keepRepetitions: Boolean): String {''')
+    replace(rewrite_engine, '        t = collapseRepetition(t)',
+        '        if (!keepRepetitions) t = collapseRepetition(t)')
+    for file, cfg, out in [(review, "s", "output"), (controller, "settings", "_output.value")]:
+        replace(file, 'val prompt = buildString {', 'val precise = ' + cfg + '.useItalianPrecision(isCode)\n'
+            '                val prompt = if (precise) ' + cfg + '.italianPrompt(tone, examples) else buildString {')
+        replace(file, 'val polished = RewriteEngine.cleanOutput(' + out + ')',
+            'val polished = RewriteEngine.cleanOutput(' + out + ', precise)\n'
+            '                        val acceptedPolish = if (precise) ItalianPunctuation.faithful(cleaned, polished)\n'
+            '                            else !ItalianPunctuation.echoesPrompt(cleaned, polished) && RewriteEngine.preservesContent(cleaned, polished, relaxed)')
+        replace(file, 'if (polished.isBlank() || !RewriteEngine.preservesContent(cleaned, polished, relaxed)) {',
+            ('''if (diagnosticTicket >= 0) {
+                            diagnosticModel = polished
+                            diagnosticStatus = if (polished.isNotBlank() && acceptedPolish) "Polish applicato"
+                                else "Proposta scartata dal controllo di fedeltà"
+                        }
+                        ''' if file == review else '') + 'if (polished.isBlank() || !acceptedPolish) {')
+    replace(review, 'notice = "Couldn\'t polish. Using the cleaned text."',
+        'diagnosticStatus = "Polish non disponibile. Usata la trascrizione"\\n                        notice = "Couldn\'t polish. Using the cleaned text."'.replace('\\n','\n'))
+
+    # Italian Parakeet only: preserve more context without unbounded single-pass decoding.
+    segmenter = java / "PauseSegmenter.kt"
+    recorder_file = java / "AudioRecorder.kt"
+    replace(segmenter, '    private val silenceProb: Float = 0.35f,',
+        '''    private val silenceProb: Float = 0.35f,
+    private val keepTailSamples: Int = 0,''')
+    replace(segmenter, '        const val SAMPLE_RATE = 16_000',
+        '''        const val SAMPLE_RATE = 16_000
+
+        fun italianPrecision() = PauseSegmenter(
+            cutSilenceSamples = SAMPLE_RATE,
+            minPieceSamples = 16 * SAMPLE_RATE,
+            maxPieceSamples = 36 * SAMPLE_RATE,
+            fallbackWindowSamples = 10 * SAMPLE_RATE,
+            keepTailSamples = 2 * SAMPLE_RATE,
+        )''')
+    replace(segmenter, '            var best = lo // earliest of equally quiet frames',
+        '''            if (keepTailSamples > 0) {
+                // Pick the middle of a sustained quiet interval in the 26–34 s window.
+                // Keep at least 2 s of audio after a forced cut for the next decode.
+                val start = maxOf(firstOfPiece + 1, frames - fallbackWindowSamples / frame)
+                val end = frames - (keepTailSamples + frame - 1) / frame
+                if (start < end) {
+                    var longest = 0
+                    var run = 0
+                    var middle = start
+                    var quietest = start
+                    for (f in start until end) {
+                        val p = recent[f - firstOfPiece]
+                        if (p < recent[quietest - firstOfPiece]) quietest = f
+                        run = if (p < silenceProb) run + 1 else 0
+                        if (run > longest) {
+                            longest = run
+                            middle = f + 1 - (run + 1) / 2
+                        }
+                    }
+                    val boundary = if (longest >= 3) middle else quietest
+                    return cutAt(boundary * frame)
+                }
+            }
+            var best = lo // earliest of equally quiet frames''')
+    replace(recorder_file, '    var onPiece: ((ShortArray) -> Unit)? = null',
+        '''    var onPiece: ((ShortArray) -> Unit)? = null
+    var useItalianContext: Boolean = false''')
+    replace(recorder_file, '        segmenter = if (onPiece != null) PauseSegmenter() else null',
+        '''        segmenter = when {
+            onPiece == null -> null
+            useItalianContext -> PauseSegmenter.italianPrecision()
+            else -> PauseSegmenter()
+        }''')
+    replace(review, '            audioRecorder.onPiece = liveStt?.let',
+        '''            audioRecorder.useItalianContext = s.sttLanguage == "it" && s.italianPrecision && s.formattingMode != FormattingMode.ORIGINAL
+            audioRecorder.onPiece = liveStt?.let''')
+    replace(controller, '        recorder.onPiece = live?.let',
+        '''        recorder.useItalianContext = settings.sttLanguage == "it" && settings.italianPrecision && settings.formattingMode != FormattingMode.ORIGINAL
+        recorder.onPiece = live?.let''')
+
+    # Plus: apply the saved temperature only to local Italian precision dictation.
+    # The caller selects the prompt only for eligible dictations, never for code/rewrites.
+    local_llm = java / "LocalLlmEngine.kt"
+    llm_root = root / "android/llm/src/main"
+    llm_api = llm_root / "java/com/arm/aichat/InferenceEngine.kt"
+    llm_impl = llm_root / "java/com/arm/aichat/internal/InferenceEngineImpl.kt"
+    llm_cpp = llm_root / "cpp/ai_chat.cpp"
+    replace(local_llm, '        val isFinetune = settings.model == LlmModelManager.FINETUNE_MODEL_ID',
+        '''        val preciseItalian = settings.provider == "local" && settings.sttLanguage == "it" &&
+            prompt.startsWith(ItalianPunctuation.PROMPT)
+        val isFinetune = settings.model == LlmModelManager.FINETUNE_MODEL_ID''')
+    replace(local_llm, '            engine.setSystemPrompt(system)',
+        '''            if (preciseItalian) {
+                val temp = settings.temperature.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.2
+                engine.setSystemPromptWithTemperature(system, temp.toFloat())
+            } else {
+                engine.setSystemPrompt(system)
+            }''')
+    replace(local_llm, '|| RewriteEngine.looksRepeating(acc)) {',
+        '''||
+                        // Italian lists and questions may legitimately share the same first words.
+                        ((!preciseItalian || acc.length > text.length + 64) && RewriteEngine.looksRepeating(acc))) {''')
+    # Preserve the old API and leave test doubles and other InferenceEngine implementations valid.
+    replace(llm_api, '    suspend fun setSystemPrompt(systemPrompt: String)',
+        '''    suspend fun setSystemPrompt(systemPrompt: String)
+
+    suspend fun setSystemPromptWithTemperature(systemPrompt: String, temperature: Float) {
+        setSystemPrompt(systemPrompt)
+    }''')
+    replace(llm_impl, '    private external fun processSystemPrompt(systemPrompt: String): Int',
+        '''    private external fun processSystemPrompt(systemPrompt: String): Int
+
+    private external fun setSamplerTemperature(temperature: Float): Int''')
+    replace(llm_impl, '    override suspend fun setSystemPrompt(prompt: String) =',
+        '''    override suspend fun setSystemPrompt(prompt: String) =
+        setSystemPromptWithTemperature(prompt, 0.3f)
+
+    override suspend fun setSystemPromptWithTemperature(systemPrompt: String, temperature: Float) {
+        val prompt = systemPrompt''')
+    replace(llm_impl, '            Log.i(TAG, "Sending system prompt...")',
+        '''            // prepare() and rebuildContext() start every conversation at 0.3.
+            // Swap samplers before prefill on the same serialized dispatcher as inference.
+            if (temperature != 0.3f) {
+                check(setSamplerTemperature(temperature) == 0) { "Unable to set sampler temperature" }
+            }
+            Log.i(TAG, "Sending system prompt...")''')
+    replace(llm_impl, '    /**\n     * Send plain text user prompt to LLM, which starts generating tokens in a [Flow]',
+        '''    }
+
+    /**
+     * Send plain text user prompt to LLM, which starts generating tokens in a [Flow]''')
+    replace(llm_cpp, 'extern "C"\nJNIEXPORT jint JNICALL\nJava_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(',
+        '''extern "C"
+JNIEXPORT jint JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_setSamplerTemperature(
+        JNIEnv *, jobject, jfloat temperature
+) {
+    if (!g_model || !g_context || !g_sampler || !(temperature >= 0.0f && temperature <= 1.0f)) return 1;
+    auto *replacement = new_sampler(temperature);
+    if (!replacement) return 2;
+    common_sampler_free(g_sampler);
+    g_sampler = replacement;
+    return 0;
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(''')
+    # Remove raw prompts, output and token payloads from Android logs. Retain timing counters.
+    for marker in ('userTail=', 'Log.i("LocalLlmEngine", "raw='):
+        line, = [s for s in read(local_llm).splitlines() if marker in s]
+        replace(local_llm, line + '\n', '')
+    for marker in ('Formatted and added %s message', 'System prompt received:', 'User prompt received:',
+                   'cached: `%s`', 'append to cache', 'IS EOG!'):
+        line, = [s for s in read(llm_cpp).splitlines() if marker in s]
+        replace(llm_cpp, line + '\n', '')
+    for tokens in ('system_tokens', 'user_tokens'):
+        replace(llm_cpp, '    for (auto id: ' + tokens + ') {\n' +
+            r'        LOGv("token: `%s`\t -> `%d`", common_token_to_piece(g_context, id).c_str(), id);' +
+            '\n    }\n', '')
+
+    replace(local_llm, '            system = RewriteEngine.buildLocalSystemPrompt(settings)',
+        '            system = RewriteEngine.buildLocalSystemPrompt(settings) + if (preciseItalian) "\\n" + prompt else ""')
+    replace(local_llm, '            user = RewriteEngine.buildLocalUserContent(prompt, text) +',
+        '            user = (if (preciseItalian) text else RewriteEngine.buildLocalUserContent(prompt, text)) +')
     gradle = root / "android/app/build.gradle.kts"
     replace(gradle, 'applicationId = "com.voicerewriter"',
         'applicationId = "it.giacmartino.openwispr.plus"')
