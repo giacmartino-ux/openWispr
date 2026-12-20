@@ -4,7 +4,7 @@ package com.voicerewriter;
 public enum FormattingMode {
     ORIGINAL("original", "Continuo", "Mantiene il comportamento originale di OpenWispr."),
     SENTENCES("sentences", "Frasi", "Una frase completa per riga, senza righe vuote."),
-    PARAGRAPHS("paragraphs", "Paragrafi", "Rispetta gli a capo esistenti e raggruppa le frasi per cambi di tema e lunghezza.");
+    PARAGRAPHS("paragraphs", "Paragrafi", "Gruppi brevi di frasi, domande autonome e cambi di argomento.");
 
     public final String key;
     public final String label;
