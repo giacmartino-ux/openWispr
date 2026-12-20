@@ -42,3 +42,9 @@ Per la migrazione dalla app originale, aprire What it has learned → Style memo
 - Ogni motore vocale ha modello, chiave e (per Custom) endpoint distinti. Un vecchio modello Parakeet in un profilo cloud viene corretto. Il selettore lingua non modifica più il modello cloud. I campi delle chiavi risultano mascherati. Le chiavi rimangono locali e non sono incluse nel backup; non vengono cifrate da questa modifica.
 - Il backup versione 1 resta importabile, con nuove preferenze opzionali, e ora salva tutte le scelte dei modelli vocali senza credenziali.
 - I test automatici verificano casi di formattazione, profili e compatibilità backup. Resta necessario collaudare la dettatura sul telefono e predisporre la firma Android permanente.
+
+## Revisione 4 — backup delle impostazioni
+- Oltre alle preferenze precedenti, esporta posizione, stato e sospensione bancaria della bolla, conservazione della cronologia e durata di conservazione degli audio.
+- Gli endpoint standard e compatibili vengono salvati, ma non URL con credenziali, query, frammenti o percorsi non riconosciuti. Se al ripristino cambia il server, la sua vecchia chiave non viene riutilizzata.
+- I backup precedenti rimangono importabili; i campi non presenti mantengono le impostazioni del dispositivo. Le impostazioni Android, i permessi, le chiavi API, la cronologia generale, le registrazioni e i file dei modelli non sono inclusi. Il ripristino non cancella le registrazioni esistenti, mentre le normali regole di conservazione continuano ad applicarsi.
+- Il backup non è cifrato: conservarlo privatamente.
