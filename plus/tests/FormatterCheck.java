@@ -107,6 +107,27 @@ public final class FormatterCheck {
         test("true", String.valueOf(ItalianPunctuation.echoesPrompt("Ciao.", "This is a raw speech-to-text transcript. Ciao.")));
         test("false", String.valueOf(ItalianPunctuation.echoesPrompt("Dico Tone for this app", "Dico Tone for this app.")));
         test("Come stai?\nDove sei?", PlusFormatter.format(fix("Come stai. Dove sei."), FormattingMode.PARAGRAPHS, true, false, 2));
+        test("Ci servono tre cose: pane, latte, sale. Arrivo.", fix("Ci servono tre cose. Pane. Latte. Sale. Arrivo."));
+        test("Devo comprare tre cose: pane, latte, burro. Frutta.", fix("Devo comprare tre cose. Pane, latte. Burro. Frutta."));
+        test("Ecco i nomi: Anna, Paolo, Elena.", fix("Ecco i nomi. Anna. Paolo. Elena."));
+        test("Mi servono due chili di riso, un litro di latte, un chilo di zucchero e dieci mele.", fix("Mi servono due chili di riso. Un litro di latte, un chilo di zucchero e dieci mele."));
+        test("Ho preso l'acqua, il latte, le uova. La porta sbatte.", fix("Ho preso l'acqua. Il latte. Le uova. La porta sbatte."));
+        test("Ho bisogno di tre cose: tempo, libertà, riposo.", fix("Ho bisogno di tre cose: tempo. Libertà, riposo."));
+        test("Ho bisogno di quattro cose. Latte. Uova. Acqua.", fix("Ho bisogno di quattro cose. Latte. Uova. Acqua."));
+        test("Una cosa che ho dimenticato.", fix("Una cosa che. Ho dimenticato."));
+        test("Succede a volte che sono in ritardo.", fix("Succede a volte che. Sono in ritardo."));
+        test("Ciao, Carlo, come stai?", fix("Ciao Carlo, come stai."));
+        test("Siete pronti? Siamo sicuri che funzioni?", fix("Siete pronti. Siamo sicuri che funzioni."));
+        test("Quando pensi di arrivare in città?", fix("Quando pensi di arrivare in città."));
+        test("Mi chiedo quando pensi di arrivare in città.", fix("Mi chiedo quando pensi di arrivare in città."));
+        test("Quanto costano i biglietti?", fix("Quanto costano i biglietti."));
+        test("A che punto siamo?", fix("A che punto siamo."));
+        test("Ti faccio una domanda. È chiusa?", fix("Ti faccio una domanda. È chiusa."));
+        test("Ti confermo che è chiusa.", fix("Ti confermo che è chiusa."));
+        test("Sì. È chiusa.", fix("Sì. È chiusa."));
+        test("Ti aspetto. Mai più.", fix("Ti aspetto. Mai più."));
+        test("false", keep("Parlo, poi continuo.", "Parlo... poi continuo."));
+        test("false", keep("La porta è chiusa.", "Dettatura italiana. Restituisci solo il testo. La porta è chiusa."));
         System.out.println("OK: " + count + " formatter tests");
     }
 }

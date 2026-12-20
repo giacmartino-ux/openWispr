@@ -69,8 +69,8 @@ public final class ItalianPunctuation {
         p("\\b(a\\h+partire|a\\h+causa|nel\\h+corso|a\\h+proposito|in\\h+grado|a\\h+meno|prima\\h+ancora)"
         + GAP + "(di|del|della|delle|dei|degli|dello)(?=\\h+\\p{L})"),
     };
-    private static final Pattern CHE = p("\\b((?:succede|accade|capita|penso|credo|sembra|pare|spero|voglio)\\h+che)[.]\\s+"
-        + "(ho|hai|abbiamo|sia|siano|siate|tu|io|loro|lui|lei|ci|si|mi|ti)\\b");
+    private static final Pattern CHE = p("\\b((?:succede|accade|capita|penso|credo|sembra|pare|spero|voglio|cosa|persone|fatto|momento)(?:\\h+(?:poi|anche|proprio|spesso|a volte)){0,2}\\h+che)[.]\\s+"
+        + "(ho|hai|abbiamo|sono|sia|siano|siate|tu|io|loro|lui|lei|ci|si|mi|ti)\\b");
     private static final Pattern FALSE_COMMA = p("\\b(io|tu|lei|lui|noi|voi|loro),\\h+"
         + "(sono|sei|siamo|siete|abbiamo|ho|hai|ha|hanno|penso|credo|voglio|vorrei|posso|andiamo|dico|dici|devo)(?=\\h+[^,\\n.?!]+(?:[.?!]|$))");
     private static String join(Pattern pattern, String text) {
@@ -108,14 +108,23 @@ public final class ItalianPunctuation {
 
     // A standalone formula can be a question. Inside "dimmi come stai" it cannot trigger.
     private static final String SIMPLE = "(?:e\\h+(?:tu|voi|lei|lui|a\\h+te|a\\h+voi)|"
-        + "(?:(?:e|ma)\\h+)?(?:tu\\h+|voi\\h+)?(?:come\\h+(?:stai|state|sta|va|ti\\h+senti|vi\\h+sentite|è\\h+andata|funziona)|"
+        + "(?:(?:e|ma)\\h+)?(?:tu\\h+|voi\\h+)?(?:come\\h+(?:stai|state|sta|va|ti\\h+senti|vi\\h+sentite|è\\h+andata|funziona|mai|si\\h+fa)|"
         + "(?:che\\h+)?cosa\\h+(?:ne\\h+(?:dici|pensi|pensate)|fai|vuoi|succede|hai\\h+detto)|"
         + "che\\h+ore\\h+sono|che\\h+ora\\h+è|a\\h+che\\h+ora\\h+(?:vieni|arrivi|parti|inizia|finisce|ci\\h+vediamo)|"
         + "dove\\h+(?:sei|siete|vai|andiamo|abiti|ci\\h+vediamo)|quando\\h+(?:vieni|arrivi|parti|ci\\h+vediamo|torni)|"
-        + "quanto\\h+(?:costa|viene|manca)|chi\\h+(?:è|sei|sono|viene|ci\\h+sarà)|"
-        + "mi\\h+(?:senti|sentite|capisci|capite)|ci\\h+sei|riesci\\h+a\\h+(?:sentirmi|capirmi)|"
+        + "quanto\\h+(?:costa|costano|viene|manca|tempo\\h+ci\\h+vuole)(?:\\h+(?:il|la|i|le|gli|lo|questo|questa|questi|queste)\\h+\\p{L}+)?|chi\\h+(?:è|sei|sono|viene|ci\\h+sarà)|"
+        + "mi\\h+(?:senti|sentite|capisci|capite|ascolti|vedi|vedete)|ci\\h+sei|riesci\\h+a\\h+(?:sentirmi|capirmi)|"
+        + "siamo\\h+sicur[ie]\\h+che\\h+(?:funzioni|sia\\h+così|vada\\h+bene)|"
+        + "siete\\h+(?:pront[ei]|sicur[ei]|d['’]accordo)|"
+        + "(?:quando|come|dove)\\h+(?:credi|pensate|pensi|ritieni)\\h+(?:di|che)(?:\\h+[\\p{L}’']+){1,10}|"
+        + "a\\h+che\\h+punto\\h+(?:siamo|sei|siete|è|sarebbe)(?:\\h+(?:la|questa|il|questo)\\h+\\p{L}+)?|"
         + "sei\\h+(?:pronto|pronta|sicuro|sicura|d['’]accordo)|siamo\\h+d['’]accordo|"
         + "(?:a\\h+te\\h+piace|ti\\h+piace)(?:\\h+(?:il\\h+mare|la\\h+musica|questa\\h+idea))?))";
+    private static final Pattern SALUTATION_QUESTION = p("(^|[.!?\\n]\\h*)((?:ciao|buongiorno|buonasera|salve),\\h+\\p{L}+,\\h+)"
+        + "(" + SIMPLE + ")(?:\\.(?!\\.)|(?=$|\\n))");
+    private static final Pattern ASKED = p("(\\b(?:la domanda è|ti faccio una domanda|vorrei farti una domanda|"
+        + "ho una domanda|ora ti chiedo|un['’]ultima domanda)[.:]\\s+)"
+        + "((?:è|hai|puoi|vuoi|avete|avresti|vieni|verresti|siamo|siete|sei|possiamo|ci sei|si può)\\h+(?!se\\b)(?:[\\p{L}’']+\\h+){0,7}[\\p{L}’']+)(?:\\.(?!\\.)|(?=$|\\n))");
     private static final Pattern SHORT = p("(^|[.!?\\n]\\h*)(" + SIMPLE + ")(?:\\.(?!\\.)|(?=$|\\n))");
     private static final Pattern SHORT_PAIR = p("(^|[.!?\\n]\\h*)(" + SIMPLE + ")[,;]?\\h+(?=" + SIMPLE + "(?:[.?,!;]|$))");
     private static final Pattern TAG = p("([^\\s,!?;:.])[,]\\h+(vero|giusto|d['’]accordo)(?:\\.(?!\\.)|(?=$|\\n))");
@@ -133,6 +142,8 @@ public final class ItalianPunctuation {
         fixed = FOLLOWUP.matcher(fixed).replaceAll("$1$2? ");
         // Matches include the previous delimiter, so a second pass also sees adjacent questions.
         for(int i=0; i<2; i++) fixed = SHORT.matcher(fixed).replaceAll("$1$2?");
+        fixed = SALUTATION_QUESTION.matcher(fixed).replaceAll("$1$2$3?");
+        fixed = ASKED.matcher(fixed).replaceAll("$1$2?");
         fixed = TAG.matcher(fixed).replaceAll("$1, $2?");
         Matcher follow = SHORT_END.matcher(fixed);
         StringBuffer out = new StringBuffer();
