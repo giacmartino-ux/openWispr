@@ -1,0 +1,32 @@
+package com.voicerewriter
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+
+class PlusArchiveImportTest {
+    @Test fun noTraversalAndNoAutoSharing() {
+        val id="1700000000000-00000000-0000-0000-0000-000000000001"
+        assertTrue(PlusArchiveImport.validName("$id.json"))
+        for(n in listOf("../$id.wav","folder/$id.json","$id.apk","/tmp/$id.wav")) assertFalse(PlusArchiveImport.validName(n))
+        val row=JSONObject().put("id",id).put("timeMs",1700000000000L)
+        for(k in listOf("category","raw","vocab","status","result","delivery","profile","rules")) row.put(k,"test")
+        row.put("corrected","Testo corretto").put("learned",true).put("selected",true).put("includeAudio",true)
+        val clean=PlusArchiveImport.sanitize(row,id)
+        assertTrue(clean.getBoolean("reviewed"))
+        assertTrue(clean.getBoolean("learned"))
+        assertFalse(clean.getBoolean("selected"))
+        assertFalse(clean.getBoolean("includeAudio"))
+        assertEquals("Testo corretto",clean.getString("corrected"))
+    }
+    @Test fun wavValidation() {
+        val f=File.createTempFile("test-audio",".wav")
+        try {
+            f.outputStream().use { PlusArchive.wave(it,ShortArray(1600)) }
+            assertTrue(PlusArchiveImport.validWave(f))
+            f.appendBytes(byteArrayOf(1))
+            assertFalse(PlusArchiveImport.validWave(f))
+        } finally { f.delete() }
+    }
+}

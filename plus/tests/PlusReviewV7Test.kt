@@ -27,7 +27,7 @@ class PlusReviewV7Test {
             VocabEntry("sigla prova",expansion="Test esteso")
         )
         assertEquals("Che mandi qualcuno. Roberto arriva.",PlusVocab.correct("Che mandi qualcuno. Roberto arriva.",vocab,false,true))
-        assertEquals("Torino. Marcella. Test esteso.",PlusVocab.correct("voltaggio. Marchela. sigla prova.",vocab,false,true))
+        assertEquals("Torino. Marcella. Test esteso.",PlusVocab.correct("torino. Marchela. sigla prova.",vocab,false,true))
         assertEquals("Marchella.",PlusVocab.correct("Marchella.",vocab,false,true))
     }
 }

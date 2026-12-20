@@ -44,6 +44,19 @@ import java.util.Date
             }
         }
     }
+    val archiveInput=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) {
+            notice="Importazione archivio in corso…"
+            PlusArchive.submit {
+                val result=runCatching { PlusArchiveImport.restore(c,uri) }
+                scope.launch {
+                    notice=result.fold(
+                        { "Importate ${it.added} prove · ${it.skipped} già presenti" },
+                        { "Importazione non riuscita: controlla lo ZIP, la cronologia e lo spazio disponibile." })
+                }
+            }
+        }
+    }
     val input=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) scope.launch {
             preview=runCatching {
@@ -92,6 +105,9 @@ import java.util.Date
             }) { Text("Attiva queste regole") }
             TextButton(onClick={preview=""}) { Text("Annulla") }
         }
+    }
+    OutlinedButton(enabled=DictationHistory.keepHistory(c),onClick={archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}) {
+        Text("Importa archivio ZIP dalla versione precedente")
     }
     if(PlusArchive.warning.value.isNotEmpty()) Text(PlusArchive.warning.value)
     if(notice.isNotEmpty()) Text(notice)

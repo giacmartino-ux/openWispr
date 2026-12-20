@@ -70,9 +70,9 @@ jobs:
           from pathlib import Path
           p = Path("upstream/android/app/build.gradle.kts")
           text = p.read_text()
-          old = 'applicationId = "it.giacmartino.openwispr.plus"'
+          old = 'applicationId = "it.giacmartino.openwispr.plus.next"'
           assert text.count(old) == 1
-          p.write_text(text.replace(old, 'applicationId = "it.giacmartino.openwispr.plus.preview"'))
+          p.write_text(text.replace(old, 'applicationId = "it.giacmartino.openwispr.plus.next.preview"'))
           PY
       - uses: android-actions/setup-android@v3
         with:
@@ -102,7 +102,7 @@ jobs:
         if: ${{ !inputs.preview }}
         working-directory: upstream/android
         env:
-          PLUS_SIGNING_BUNDLE: ${{ secrets.PLUS_SIGNING_BUNDLE }}
+          PLUS_SIGNING_BUNDLE: ${{ secrets.PLUS_NEXT_SIGNING_BUNDLE }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -113,7 +113,7 @@ jobs:
               subprocess.run(["./gradlew", ":app:assembleRelease", "--no-daemon"], check=True)
           else:
               val = json.loads(secret)
-              assert val["certificateSha256"] == "fd669c24b5919237c32b4710ef774d6f0af32c75a0bce5310b2e0302f2a51d0d"
+              assert val["certificateSha256"] == "09c51c093c4806ac3497bf5a751d4844ba94bc4ac252e7b5430c106b5b45023b"
               pw, alias = val["password"], val["alias"]
               assert pw and alias and "\n" not in pw and "\r" not in pw
               print("::add-mask::" + pw, flush=True)
@@ -146,7 +146,7 @@ jobs:
             filename="OpenWispr-Plus-${TAG}-${REVISION}.apk"
             cp "$source" "output/$filename"
             "$TOOLS/apksigner" verify --verbose --print-certs "output/$filename" | tee /tmp/plus-cert.txt
-            grep -F 'certificate SHA-256 digest: fd669c24b5919237c32b4710ef774d6f0af32c75a0bce5310b2e0302f2a51d0d' /tmp/plus-cert.txt
+            grep -F 'certificate SHA-256 digest: 09c51c093c4806ac3497bf5a751d4844ba94bc4ac252e7b5430c106b5b45023b' /tmp/plus-cert.txt
           else
             source=upstream/android/app/build/outputs/apk/release/app-release-unsigned.apk
             filename="OpenWispr-Plus-${TAG}-${REVISION}-unsigned.apk"

@@ -665,7 +665,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(''')
         '            user = (if (preciseItalian) text else RewriteEngine.buildLocalUserContent(prompt, text)) +')
     gradle = root / "android/app/build.gradle.kts"
     replace(gradle, 'applicationId = "com.voicerewriter"',
-        'applicationId = "it.giacmartino.openwispr.plus"')
+        'applicationId = "it.giacmartino.openwispr.plus.next"')
     regex_replace(gradle, r'^(\s*versionCode = )(\d+)$',
         lambda m: m[1] + str(int(m[2]) * 1000 + args.revision))
     regex_replace(gradle, r'^(\s*versionName = ")([^"]+)("$)',
@@ -673,7 +673,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(''')
     strings = root / "android/app/src/main/res/values/strings.xml"
     for key in ["app_name", "process_text_label"]:
         replace(strings, f'<string name="{key}">OpenWispr</string>',
-            f'<string name="{key}">OpenWispr Plus</string>')
+            f'<string name="{key}">OpenWispr Plus 7</string>')
     for source in sorted((HERE / "src").glob("*")):
         if source.suffix not in (".java", ".kt"): continue
         dest = java / source.name
