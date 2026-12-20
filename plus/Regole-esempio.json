@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "version": "prova-1",
+  "rules": [
+    {"from": "Facciamo una prova di dettatura.", "to": "Facciamo una prova di dettatura?"}
+  ]
+}

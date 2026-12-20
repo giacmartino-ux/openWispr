@@ -60,6 +60,7 @@ internal object PlusDiagnostics {
     }
     fun delivered(text: String, via: String) {
         expire()
+        PlusArchive.delivered(text, via)
         val current = sample ?: return
         if (current.result == text && current.delivery == PENDING) sample = current.copy(delivery = via)
     }
@@ -78,7 +79,9 @@ class PlusDiagnosticsActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Diagnostica dettatura", style = MaterialTheme.typography.headlineSmall)
-                        Text("Confronta una sola prova. Il confronto resta in memoria per 15 minuti dall’attivazione. Non entra nel backup. Cronologia e motori seguono le tue impostazioni.")
+                        PlusReview()
+                        HorizontalDivider()
+                        Text("Prova temporanea. Il confronto resta in memoria per 15 minuti dall’attivazione. Se la raccolta è attiva resta anche in archivio. Cronologia e motori seguono le tue impostazioni.")
                         if (sample == null && !PlusDiagnostics.armed) {
                             Button(onClick = { PlusDiagnostics.arm() }) { Text("Registra il confronto della prossima dettatura") }
                         } else {

@@ -1,0 +1,125 @@
+package com.voicerewriter
+
+import android.content.Context
+import android.net.Uri
+import android.util.AtomicFile
+import org.json.JSONObject
+import java.io.*
+import java.nio.*
+import java.util.zip.*
+import java.util.concurrent.Executors
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.mutableStateOf
+
+internal object PlusArchive {
+    val refresh=mutableStateOf(0)
+    val warning=mutableStateOf("")
+    private val worker=Executors.newSingleThreadExecutor()
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private fun dir(c:Context)=File(c.noBackupFilesDir,"voice-review")
+    private fun settings(c:Context)=c.getSharedPreferences("diagnostic_capture",0)
+    fun mode(c:Context)=if(DictationHistory.keepHistory(c)) settings(c).getInt("mode",0) else 0
+    fun configure(c:Context,value:Int) {
+        settings(c).edit().putInt("mode",value).apply()
+        warning.value=""
+        refresh.value++
+    }
+    fun submit(block:()->Unit) {
+        worker.execute {
+            val ok=runCatching(block).isSuccess
+            main.post {
+                if(!ok) warning.value="Operazione non riuscita. Controlla lo spazio o il file selezionato."
+                refresh.value++
+            }
+        }
+    }
+    fun clear(c:Context) {
+        configure(c,0)
+        val app=c.applicationContext
+        submit { check(dir(app).deleteRecursively()) }
+    }
+    fun ids(c:Context)=dir(c).listFiles().orEmpty().filter { it.extension=="json" }.map { it.nameWithoutExtension }.sortedDescending()
+    fun audio(c:Context,id:String)=File(dir(c),"$id.wav")
+    fun read(c:Context,id:String)=JSONObject(File(dir(c),"$id.json").readText())
+    fun delete(c:Context,id:String) {
+        for(f in listOf(audio(c,id),File(dir(c),"$id.json"))) check(!f.exists() || f.delete())
+    }
+    fun write(c:Context,id:String,obj:JSONObject) {
+        val file=AtomicFile(File(dir(c),"$id.json"))
+        val stream=file.startWrite()
+        try {
+            stream.write(obj.toString().toByteArray())
+            file.finishWrite(stream)
+        } catch(e:Exception) { file.failWrite(stream); throw e }
+    }
+    fun wave(out:OutputStream,pcm:ShortArray) {
+        val size=pcm.size*2
+        val b=ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt(36+size).put("WAVEfmt ".toByteArray()).putInt(16)
+            .putShort(1).putShort(1).putInt(16000).putInt(32000).putShort(2).putShort(16)
+            .put("data".toByteArray()).putInt(size)
+        for(s in pcm) {
+            if(!b.hasRemaining()) { out.write(b.array()); b.clear() }
+            b.putShort(s)
+        }
+        out.write(b.array(),0,b.position())
+    }
+    private var last:Pair<String,String>?=null
+    fun save(c:Context,s:PlusDiagnostics.Sample,pcm:ShortArray?,category:String) {
+        val app=c.applicationContext
+        val id=System.currentTimeMillis().toString()+"-"+java.util.UUID.randomUUID()
+        last=if(s.delivery==PlusDiagnostics.PENDING) id to s.result else null
+        val obj=JSONObject().put("id",id).put("timeMs",System.currentTimeMillis()).put("category",category)
+            .put("raw",s.raw).put("vocab",s.vocab).put("candidate",s.candidate).put("status",s.status)
+            .put("result",s.result).put("delivery",s.delivery).put("profile",s.profile)
+            .put("rules",PlusRules.current(c).version)
+        submit {
+            if(mode(app)==0) return@submit
+            val d=dir(app)
+            d.mkdirs()
+            val files=d.listFiles().orEmpty()
+            if(files.count { it.extension=="json" }>=1000 || files.sumOf { it.length() }+(pcm?.size?:0)*2L>512L*1024*1024 || d.usableSpace<64L*1024*1024) {
+                main.post { configure(app,0); warning.value="Archivio pieno. Ultima prova non salvata. Esporta, libera spazio e riattiva." 
+                    android.widget.Toast.makeText(app,warning.value,android.widget.Toast.LENGTH_LONG).show() }
+                return@submit
+            }
+            write(app,id,obj)
+            if(pcm!=null && mode(app)==2) {
+                val temp=File(d,"$id.tmp")
+                try {
+                    temp.outputStream().buffered().use { wave(it,pcm) }
+                    check(temp.renameTo(audio(app,id)))
+                } finally { temp.delete() }
+            }
+        }
+    }
+    private var appContext:Context?=null
+    fun start(c:Context):Int { appContext=c.applicationContext; return mode(c) }
+    fun delivered(text:String,via:String) {
+        val c=appContext ?: return
+        val (id,result)=last ?: return
+        if(result!=text) return
+        last=null
+        submit { if(File(dir(c),"$id.json").exists()) write(c,id,read(c,id).put("delivery",via)) }
+    }
+    fun export(c:Context,uri:Uri,withAudio:Boolean,only:String?) {
+        val keys=only?.let { listOf(it) } ?: ids(c)
+        require(keys.isNotEmpty())
+        ZipOutputStream(checkNotNull(c.contentResolver.openOutputStream(uri,"wt")).buffered()).use { z ->
+            for(id in keys) {
+                val a=audio(c,id)
+                val row=read(c,id)
+                if(withAudio && a.isFile) {
+                    z.putNextEntry(ZipEntry("$id.wav"))
+                    a.inputStream().use { it.copyTo(z) }
+                    z.closeEntry()
+                    row.put("audio","$id.wav")
+                }
+                z.putNextEntry(ZipEntry("$id.json"))
+                z.write(row.toString(2).toByteArray())
+                z.closeEntry()
+            }
+        }
+    }
+}

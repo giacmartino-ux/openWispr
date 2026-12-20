@@ -13,7 +13,7 @@ on:
         required: true
       revision:
         description: Plus revision within that upstream version (1–999)
-        default: "5"
+        default: "6"
         required: true
       preview:
         description: Build temporary debug preview (not for permanent installation)
@@ -31,7 +31,7 @@ jobs:
       - name: Validate inputs
         env:
           TAG: ${{ inputs.upstream_tag || 'v1.10.0' }}
-          REVISION: ${{ inputs.revision || '5' }}
+          REVISION: ${{ inputs.revision || '6' }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$REVISION" =~ ^[1-9][0-9]{0,2}$ ]]
@@ -60,7 +60,7 @@ jobs:
           java -cp formatter-classes com.voicerewriter.FormatterCheck
       - name: Apply Plus overlay
         env:
-          REVISION: ${{ inputs.revision || '5' }}
+          REVISION: ${{ inputs.revision || '6' }}
         run: |
           python3 plus/apply.py upstream --revision "$REVISION"
       - name: Set preview package ID
@@ -127,7 +127,7 @@ jobs:
         env:
           PREVIEW: ${{ inputs.preview || false }}
           TAG: ${{ inputs.upstream_tag || 'v1.10.0' }}
-          REVISION: ${{ inputs.revision || '5' }}
+          REVISION: ${{ inputs.revision || '6' }}
         run: |
           set -euo pipefail
           mkdir -p output
@@ -156,7 +156,7 @@ jobs:
           (cd output && sha256sum * > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenWispr-Plus-${{ inputs.upstream_tag || 'v1.10.0' }}-${{ inputs.revision || '5' }}
+          name: OpenWispr-Plus-${{ inputs.upstream_tag || 'v1.10.0' }}-${{ inputs.revision || '6' }}
           path: output/
           if-no-files-found: error
           retention-days: 30

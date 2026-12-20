@@ -360,15 +360,16 @@ try:
     replace(ui, 'In italiano: pronuncia A capo, Nuova riga o Nuovo paragrafo come comando separato. Per proteggere gli a capo espliciti, queste dettature non vengono riscritte dal modello AI.',
         'Pronuncia «punto interrogativo», «punto esclamativo», «a capo», «vai a capo», «nuova riga» o «nuovo paragrafo» come comandi separati. «Punto» resta una parola. Con comandi riconosciuti il Polish viene saltato.')
     replace(ui, '                        NavRow("Help & feedback",',
-        '''                        NavRow("Diagnostica dettatura", "Confronta una prova per 15 minuti") {
+        '''                        NavRow("Diagnostica dettatura", "Archivio, audio e regole italiane") {
                             context.startActivity(Intent(context, PlusDiagnosticsActivity::class.java))
                         }
                         Divider()
                         NavRow("Help & feedback",''')
+    replace(ui, 'Stored on this device · powers personalization', 'Disattivando cancelli anche le prove e gli audio diagnostici')
     replace(ui, '                                keepHistory = it',
-        '                                keepHistory = it\n                                if (!it) PlusDiagnostics.clear()')
+        '                                keepHistory = it\n                                if (!it) { PlusDiagnostics.clear(); PlusArchive.clear(context) }')
     replace(ui, '                                    DictationHistory.all(context).forEach',
-        '                                    PlusDiagnostics.clear()\n                                    DictationHistory.all(context).forEach')
+        '                                    PlusDiagnostics.clear(); PlusArchive.clear(context)\n                                    DictationHistory.all(context).forEach')
     replace(manifest, '        <activity\n            android:name=".PlusBackupActivity"',
         '''        <activity android:name=".PlusDiagnosticsActivity" android:exported="false"
             android:label="Diagnostica dettatura" />
@@ -377,6 +378,8 @@ try:
     # Preserve the specific raw sample *before* vocabulary normalization, if the user opted in.
     replace(review, '    private var clipboardSnapshot: ClipData? = null',
         '''    private var clipboardSnapshot: ClipData? = null
+    private var diagnosticAudio: ShortArray? = null
+    private var diagnosticMode = 0
     private var diagnosticTicket = -1L
     private var diagnosticRaw = ""
     private var diagnosticVocab = ""
@@ -385,7 +388,9 @@ try:
     private var diagnosticProfile = ""
     private var dictatedCommands = false''')
     replace(review, '                    val guardHindi = isTransliteratingModel(s)',
-        '''                    diagnosticTicket = PlusDiagnostics.begin()
+        '''                    diagnosticMode = PlusArchive.start(this@RewriteActivity)
+                    diagnosticAudio = if (diagnosticMode == 2) samples else null
+                    diagnosticTicket = if (diagnosticMode > 0) Long.MAX_VALUE else PlusDiagnostics.begin()
                     diagnosticRaw = if (diagnosticTicket >= 0) raw else ""
                     val guardHindi = isTransliteratingModel(s)''')
     replace(review, '            transcript = spoken; output = ""; error = null; notice = null',
@@ -395,12 +400,17 @@ try:
             diagnosticStatus = "Polish non eseguito"
             diagnosticProfile = (if (s.sttProvider == "local") "Voce locale" else "Voce cloud") +
                 " · " + (if (s.provider == "local") "Polish locale" else "Polish cloud") +
-                " · " + s.polishLevel.label + " · " + s.formattingMode.label
+                " · " + s.polishLevel.label + " · " + s.formattingMode.label + (if (s.sttProvider == "local") " · " + OnDeviceStt.resolveModel(s.sttModel, s.sttLanguage).take(60) else "") + (if (s.provider == "local") " · " + s.model.take(60) + " · T=" + s.temperature else "")
             dictatedCommands = false''')
     replace(review, '        if (!enqueued) setClipboard(result)',
         '''        if (!enqueued) setClipboard(result)
         if (diagnosticTicket >= 0) {
-            PlusDiagnostics.save(diagnosticTicket, diagnosticRaw, diagnosticVocab, diagnosticModel,
+            val capture = PlusDiagnostics.Sample(diagnosticRaw, diagnosticVocab, diagnosticModel,
+                diagnosticStatus, result, if (enqueued) PlusDiagnostics.PENDING else "Copiato negli appunti", diagnosticProfile)
+            if (diagnosticMode > 0 && PlusArchive.mode(this) > 0)
+                PlusArchive.save(this, capture, diagnosticAudio, dictationCategory.key)
+            diagnosticAudio = null
+            PlusDiagnostics.save(if (diagnosticMode > 0) PlusDiagnostics.begin() else diagnosticTicket, diagnosticRaw, diagnosticVocab, diagnosticModel,
                 diagnosticStatus, result, diagnosticProfile,
                 if (enqueued) PlusDiagnostics.PENDING else "Copiato negli appunti")
             diagnosticTicket = -1L
@@ -426,12 +436,12 @@ try:
     replace(controller, '''text = PlusFormatter.format(
                     if (settings.sttLanguage == "it" && settings.formattingMode != FormattingMode.ORIGINAL && category != AppContext.Category.CODE) PlusFormatter.fixItalianBreakNoun(text) else text,
                     settings.formattingMode, settings.autoCapitalize, category == AppContext.Category.CODE, settings.paragraphMaxSentences),''',
-        '''text = settings.plusFormat(text, category == AppContext.Category.CODE, explicitCommands),''')
+        '''text = settings.plusFormat(text, category == AppContext.Category.CODE, explicitCommands, PlusRules.current(appContext)),''')
     replace(review, '''            val text = settings?.let {
                 val fixed = if (it.sttLanguage == "it" && it.formattingMode != FormattingMode.ORIGINAL && dictationCategory != AppContext.Category.CODE) PlusFormatter.fixItalianBreakNoun(rawText) else rawText
                 PlusFormatter.format(fixed, it.formattingMode, it.autoCapitalize, dictationCategory == AppContext.Category.CODE, it.paragraphMaxSentences)
             } ?: rawText''',
-        '''            val text = settings?.plusFormat(rawText, dictationCategory == AppContext.Category.CODE, dictatedCommands) ?: rawText''')
+        '''            val text = settings?.plusFormat(rawText, dictationCategory == AppContext.Category.CODE, dictatedCommands, PlusRules.current(this@RewriteActivity)) ?: rawText''')
     # Preserve intentional repetitions. Reject lossy or fabricated polish in both voice paths.
     rewrite_engine = java / "RewriteEngine.kt"
     replace(rewrite_engine, '    fun cleanOutput(s: String): String {',

@@ -105,6 +105,7 @@ internal class PlusBackupRepository(context: Context) {
                         if (days in setOf(0, 7, 30, 90)) PendingAudio.setKeepDays(app, days, pruneNow = false)
                     }
                 }
+                if (!DictationHistory.keepHistory(app)) PlusArchive.clear(app)
             } catch (e: Exception) {
                 // Best-effort rollback across the independent existing stores.
                 withContext(NonCancellable) {

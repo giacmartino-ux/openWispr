@@ -3,10 +3,11 @@ package com.voicerewriter
 internal fun Settings.useItalianPrecision(code: Boolean) =
     italianPrecision && sttLanguage == "it" && !code && formattingMode != FormattingMode.ORIGINAL
 
-internal fun Settings.plusFormat(text: String, code: Boolean, explicit: Boolean): String {
+internal fun Settings.plusFormat(text: String, code: Boolean, explicit: Boolean, rules: PlusRules.Pack? = null): String {
     val result = if (sttLanguage == "it" && formattingMode != FormattingMode.ORIGINAL && !code) {
         val fixed = PlusFormatter.fixItalianBreakNoun(text)
-        if (italianPrecision) ItalianPunctuation.finish(fixed, explicit) else fixed
+        val repaired = if (italianPrecision) ItalianPunctuation.finish(fixed, explicit) else fixed
+        rules?.transform(repaired) ?: repaired
     } else text
     return PlusFormatter.format(result, formattingMode, autoCapitalize, code, paragraphMaxSentences)
 }
