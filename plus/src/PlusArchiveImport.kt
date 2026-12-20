@@ -22,6 +22,12 @@ internal object PlusArchiveImport {
         for(k in listOf("candidate","corrected")) if(row.has(k) && !row.isNull(k)) {
             val value=row.getString(k);require(value.length<=500000);out.put(k,value)
         }
+        if(row.optInt("rating") in 1..5) out.put("rating",row.getInt("rating"))
+        if(row.has("reviewNote") && !row.isNull("reviewNote")) {
+            val note=row.getString("reviewNote")
+            require(note.length<=8000)
+            if(note.isNotBlank()) out.put("reviewNote",note)
+        }
         if(row.optBoolean("learned")) out.put("learned",true)
         if(row.has("corrected") || row.optBoolean("reviewed")) out.put("reviewed",true)
         // Imported recordings must never be selected for sharing by default.

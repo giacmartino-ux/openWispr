@@ -663,6 +663,9 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(''')
         '            system = RewriteEngine.buildLocalSystemPrompt(settings) + if (preciseItalian) "\\n" + prompt else ""')
     replace(local_llm, '            user = RewriteEngine.buildLocalUserContent(prompt, text) +',
         '            user = (if (preciseItalian) text else RewriteEngine.buildLocalUserContent(prompt, text)) +')
+    bubble = java / "BubbleView.kt"
+    replace(bubble, 'val alpha = if (!dimmed) 255 else if (dark) 204 else 184', 'val alpha = 255')
+    replace(bubble, 'fillPaint.color = surface()\n        shadow(9f, 4f, if (dark) 0xA6000000.toInt() else 0x4D5A4232)\n        roundRect(canvas, content, fillPaint)\n        fillPaint.clearShadowLayer()\n        edgePaint.color = edge()\n        edgePaint.strokeWidth = dp(1f)\n        scratch.set(content)\n        scratch.inset(dp(0.5f), dp(0.5f))\n        roundRect(canvas, scratch, edgePaint)\n        drawMark(canvas, markColor())', 'fillPaint.color = 0xFFFFAD76.toInt()\n        fillPaint.clearShadowLayer()\n        roundRect(canvas, content, fillPaint)\n        edgePaint.color = 0xFF612908.toInt()\n        edgePaint.strokeWidth = dp(1f)\n        roundRect(canvas, content, edgePaint)\n        drawMark(canvas, 0xFF321605.toInt())')
     gradle = root / "android/app/build.gradle.kts"
     replace(gradle, 'applicationId = "com.voicerewriter"',
         'applicationId = "it.giacmartino.openwispr.plus.next"')
@@ -673,7 +676,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(''')
     strings = root / "android/app/src/main/res/values/strings.xml"
     for key in ["app_name", "process_text_label"]:
         replace(strings, f'<string name="{key}">OpenWispr</string>',
-            f'<string name="{key}">OpenWispr Plus 7</string>')
+            f'<string name="{key}">OpenWispr Plus 8</string>')
     for source in sorted((HERE / "src").glob("*")):
         if source.suffix not in (".java", ".kt"): continue
         dest = java / source.name

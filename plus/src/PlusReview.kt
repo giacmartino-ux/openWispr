@@ -40,7 +40,7 @@ import java.util.Date
             notice="Esportazione in corso…"
             PlusArchive.submit {
                 val ok=runCatching { PlusArchive.export(c,uri,mode,one) }.isSuccess
-                scope.launch { notice=if(ok) "ZIP salvato" else "Esportazione fallita. Scarta lo ZIP incompleto." }
+                scope.launch { notice=if(ok) "ZIP salvato" else "Verifica o pulizia non riuscita. Conserva lo ZIP e controlla le prove rimaste." }
             }
         }
     }
@@ -106,13 +106,22 @@ import java.util.Date
             TextButton(onClick={preview=""}) { Text("Annulla") }
         }
     }
-    OutlinedButton(enabled=DictationHistory.keepHistory(c),onClick={archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}) {
+    if(config) OutlinedButton(enabled=DictationHistory.keepHistory(c),onClick={archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}) {
         Text("Importa archivio ZIP dalla versione precedente")
     }
     if(PlusArchive.warning.value.isNotEmpty()) Text(PlusArchive.warning.value)
     if(notice.isNotEmpty()) Text(notice)
-    if(rows.isEmpty()) return
-    val id=selected?.takeIf{want->rows.any{it.first==want}}?:rows.first().first
+    LabPanel(c,rows)
+    if(rows.isEmpty() || PlusLab.running.value) return
+    val pendingId=rows.firstOrNull{!PlusArchive.reviewed(it.second)}?.first
+    val current=selected?.takeIf{want->rows.any{it.first==want}}?:pendingId
+    if(current==null) {
+        Text("Nessuna prova da revisionare")
+        TextButton(onClick={selected=rows.first().first}) { Text("Rivedi le prove salvate") }
+    }
+    if(current!=null) {
+    val id=current
+    LaunchedEffect(id) { selected=id }
     val index=rows.indexOfFirst{it.first==id}
     Text("Prova ${index+1} di ${rows.size} · "+DateFormat.getDateTimeInstance().format(Date(id.substringBefore('-').toLong())))
     Row {
@@ -133,29 +142,51 @@ import java.util.Date
             }
         }
         var edit by rememberSaveable(id) { mutableStateOf(entry.optString("corrected",entry.getString("result"))) }
-        var markedHere by rememberSaveable(id) { mutableStateOf(PlusArchive.include(entry)) }
+        var rating by rememberSaveable(id) { mutableStateOf(entry.optInt("rating",0)) }
+        var note by rememberSaveable(id) { mutableStateOf(entry.optString("reviewNote")) }
         var audioHere by rememberSaveable(id) { mutableStateOf(PlusArchive.audioAllowed(entry)) }
         var details by rememberSaveable(id) { mutableStateOf(false) }
-        fun save(select:Boolean,voice:Boolean,review:Boolean) {
+        var saving by remember { mutableStateOf(false) }
+        fun save(select:Boolean) {
+            if(saving) return
             val value=edit
+            val vote=rating
+            val comment=note
+            val voice=select && audioHere && file.isFile
+            saving=true
             PlusArchive.submit {
-                PlusArchive.review(c,id,value,select,voice,review)
-                scope.launch { notice=if(review) "Revisione salvata" else "Scelta registrata" }
+                val ok=runCatching { PlusArchive.review(c,id,value,select,voice,true,comment,vote) }.isSuccess
+                scope.launch {
+                    saving=false
+                    if(ok) {
+                        notice=if(select) "Salvata per lo ZIP" else "Salvata sul telefono"
+                        if(selected==id) {
+                            rows=rows.map { if(it.first==id) id to JSONObject(it.second.toString()).put("reviewed",true)
+                                .put("corrected",value).put("selected",select).put("includeAudio",voice).put("reviewNote",comment).put("rating",vote) else it }
+                            selected=rows.firstOrNull{!PlusArchive.reviewed(it.second)}?.first
+                        }
+                    } else notice="Salvataggio non riuscito. Riprova."
+                }
             }
         }
         OutlinedTextField(value=edit,onValueChange={edit=it},label={Text("Testo da correggere")},
-            modifier=Modifier.fillMaxWidth(),minLines=4)
-        Button(enabled=edit.isNotBlank(),onClick={save(markedHere,audioHere,true)}) { Text("Salva revisione") }
-        Row {
-            Checkbox(checked=markedHere,onCheckedChange={
-                if(edit.isNotBlank()) { markedHere=it; save(it,audioHere,it) }
-            },enabled=edit.isNotBlank())
-            Text("Includi questa prova (salva anche la correzione nello stile)")
+            enabled=!saving,modifier=Modifier.fillMaxWidth(),minLines=4)
+        Text("Gradimento facoltativo · 1 scarso, 5 ottimo")
+        Row(Modifier.fillMaxWidth()) {
+            for(n in 1..5) FilterChip(selected=rating==n,enabled=!saving,
+                onClick={rating=if(rating==n) 0 else n},label={Text(n.toString())},
+                modifier=Modifier.weight(1f))
         }
+        OutlinedTextField(value=note,onValueChange={if(it.length<=8000) note=it},
+            label={Text("Note per la revisione")},placeholder={Text("Qui non ho fatto pause…")},
+            supportingText={Text("Solo per l’archivio, fuori dallo stile · ${note.length}/8000")},
+            enabled=!saving,modifier=Modifier.fillMaxWidth(),minLines=2)
         if(file.exists()) Row {
-            Checkbox(checked=audioHere,onCheckedChange={audioHere=it;save(markedHere,it,false)})
-            Text("Includi questo audio nello ZIP")
+            Checkbox(checked=audioHere,onCheckedChange={audioHere=it},enabled=!saving)
+            Text("Allega anche l’audio allo ZIP")
         }
+        Button(enabled=!saving && edit.isNotBlank(),onClick={save(true)}) { Text("Salva e includi nello ZIP") }
+        TextButton(enabled=!saving && edit.isNotBlank(),onClick={save(false)}) { Text("Salva senza includere") }
         TextButton(onClick={details=!details}) { Text(if(details) "Nascondi dettagli tecnici" else "Mostra dettagli tecnici") }
         if(details) {
             Text(entry.optString("profile")+" · regole "+entry.optString("rules"))
@@ -167,18 +198,19 @@ import java.util.Date
         if(entry.optBoolean("learned")) Text("Correzione già nella memoria dello stile")
         TextButton(onClick={deleteId=id;ask="Eliminare questa prova e il suo audio?"}) { Text("Elimina prova e audio") }
     }
+    }
     HorizontalDivider()
     Text("Esportazione",style=MaterialTheme.typography.titleMedium)
-    Text("Lo ZIP non è cifrato. Gli audio vengono inclusi solo se autorizzati nella singola prova. Le correzioni devono essere salvate; la memoria dello stile può essere usata dal Polish cloud.")
+    Text("Lo ZIP non è cifrato. Dopo verifica dello ZIP le selezionate e i loro audio locali vengono rimossi. Le altre esportazioni conservano le prove. Gli audio vengono inclusi solo se autorizzati nella singola prova. Le correzioni devono essere salvate; la memoria dello stile può essere usata dal Polish cloud.")
     fun export(mode:PlusArchive.ExportMode,one:String?=null) {
         exportMode=mode.name;single=one
         output.launch(if(one==null) "archivio-dettature.zip" else "prova-$one.zip")
     }
-    OutlinedButton(onClick={export(PlusArchive.ExportMode.SINGLE,id)}) { Text("Esporta questa prova") }
-    Button(enabled=marked>0,onClick={export(PlusArchive.ExportMode.SELECTED)}) { Text("Esporta selezionate ($marked)") }
-    OutlinedButton(enabled=reviewed>0,onClick={export(PlusArchive.ExportMode.REVIEWED)}) { Text("Esporta revisionate ($reviewed)") }
-    OutlinedButton(onClick={export(PlusArchive.ExportMode.ALL)}) { Text("Esporta archivio completo (${rows.size})") }
-    TextButton(onClick={ask="Cancellare tutto l’archivio e fermare la raccolta?"}) { Text("Svuota archivio") }
+    if(config && current!=null) OutlinedButton(onClick={export(PlusArchive.ExportMode.SINGLE,current)}) { Text("Esporta questa prova") }
+    Button(enabled=marked>0,onClick={export(PlusArchive.ExportMode.SELECTED)}) { Text("Esporta e rimuovi le selezionate ($marked)") }
+    if(config) OutlinedButton(enabled=reviewed>0,onClick={export(PlusArchive.ExportMode.REVIEWED)}) { Text("Esporta revisionate ($reviewed)") }
+    if(config) OutlinedButton(onClick={export(PlusArchive.ExportMode.ALL)}) { Text("Esporta archivio completo (${rows.size})") }
+    if(config) TextButton(onClick={ask="Cancellare tutto l’archivio e fermare la raccolta?"}) { Text("Svuota archivio") }
     if(ask.isNotEmpty()) AlertDialog(onDismissRequest={ask=""},title={Text(ask)},confirmButton={
         TextButton(onClick={
             val target=deleteId

@@ -112,8 +112,16 @@ internal object PlusArchive {
         ExportMode.REVIEWED -> reviewed(row)
         ExportMode.SELECTED -> include(row)
     }
-    fun review(c:Context,id:String,corrected:String,selected:Boolean,audio:Boolean,markReviewed:Boolean) {
+    fun review(c:Context,id:String,corrected:String,selected:Boolean,audio:Boolean,markReviewed:Boolean,note:String?=null,rating:Int?=null) {
         val row=read(c,id)
+        if(rating!=null) {
+            require(rating in 0..5)
+            if(rating==0) row.remove("rating") else row.put("rating",rating)
+        }
+        if(note!=null) {
+            require(note.length<=8000)
+            if(note.isBlank()) row.remove("reviewNote") else row.put("reviewNote",note)
+        }
         val old=row.optString("corrected",row.getString("result"))
         if(markReviewed) row.put("corrected",corrected).put("reviewed",true)
         row.put("selected",selected).put("includeAudio",audio)
@@ -136,6 +144,8 @@ internal object PlusArchive {
     fun export(c:Context,uri:Uri,mode:ExportMode,only:String?) {
         val keys=(only?.let { listOf(it) } ?: ids(c)).filter { matches(read(c,it),mode) }
         require(keys.isNotEmpty())
+        val hashes=mutableMapOf<String,ByteArray>()
+        fun digest()=java.security.MessageDigest.getInstance("SHA-256")
         ZipOutputStream(checkNotNull(c.contentResolver.openOutputStream(uri,"wt")).buffered()).use { z ->
             for(id in keys) {
                 val a=audio(c,id)
@@ -144,14 +154,36 @@ internal object PlusArchive {
                 row.remove("audioPosition")
                 if(audioAllowed(row) && a.isFile) {
                     z.putNextEntry(ZipEntry("$id.wav"))
-                    a.inputStream().use { it.copyTo(z) }
+                    val md=digest()
+                    java.security.DigestInputStream(a.inputStream(),md).use { it.copyTo(z) }
+                    hashes["$id.wav"]=md.digest()
                     z.closeEntry()
                     row.put("audio","$id.wav")
                 }
                 z.putNextEntry(ZipEntry("$id.json"))
-                z.write(row.toString(2).toByteArray())
+                val data=row.toString(2).toByteArray()
+                hashes["$id.json"]=digest().digest(data)
+                z.write(data)
                 z.closeEntry()
             }
+        }
+        if(mode==ExportMode.SELECTED) {
+            ZipInputStream(checkNotNull(c.contentResolver.openInputStream(uri)).buffered()).use { input ->
+                val buf=ByteArray(32768)
+                while(true) {
+                    val entry=input.nextEntry?:break
+                    val expected=checkNotNull(hashes.remove(entry.name))
+                    val md=digest()
+                    while(true) {
+                        val count=input.read(buf)
+                        if(count<0)break
+                        md.update(buf,0,count)
+                    }
+                    check(expected.contentEquals(md.digest()))
+                }
+            }
+            check(hashes.isEmpty())
+            for(id in keys) if(reviewed(read(c,id))) delete(c,id)
         }
     }
 }
