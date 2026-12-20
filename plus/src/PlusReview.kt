@@ -191,7 +191,7 @@ import java.util.Date
             Checkbox(checked=audioHere,onCheckedChange={audioHere=it},enabled=!saving)
             Text("Allega anche l’audio allo ZIP")
         }
-        Button(enabled=!saving && edit.isNotBlank() && (!automaticAudio || file.isFile),onClick={save(true)}) { Text("Salva e includi nello ZIP") }
+        Button(enabled=!saving && edit.isNotBlank() && (!automaticAudio || file.isFile),onClick={save(true)}) { Text("Salva e includi nel laboratorio") }
         TextButton(enabled=!saving && edit.isNotBlank(),onClick={save(false)}) { Text("Salva senza includere") }
         TextButton(onClick={details=!details}) { Text(if(details) "Nascondi dettagli tecnici" else "Mostra dettagli tecnici") }
         if(details) {
@@ -200,13 +200,23 @@ import java.util.Date
                 if(entry.has(k)) { Text(label,style=MaterialTheme.typography.labelLarge); Text(entry.getString(k)) }
             }
             Text(entry.optString("status")+" · "+entry.optString("delivery"))
+            entry.optJSONObject("labResults")?.let { variants ->
+                for(m in listOf("offline","ibrida","online")) if(variants.has(m)) {
+                    val value=variants.getString(m)
+                    Text(m,style=MaterialTheme.typography.labelLarge)
+                    PlusLab.score(value,entry.optString("corrected"))?.let { n -> Text("${n.edits} modifiche · parole ${n.lexical} · segni ${n.punctuation} · maiuscole ${n.casing} · a capo ${n.breaks}") }
+                    SelectionContainer { Text(value) }
+                }
+            }
         }
         if(entry.optBoolean("learned")) Text("Correzione già nella memoria dello stile")
         TextButton(onClick={deleteId=id;ask="Eliminare questa prova e il suo audio?"}) { Text("Elimina prova e audio") }
     }
     }
     HorizontalDivider()
-    Text("Esportazione",style=MaterialTheme.typography.titleMedium)
+    var showExport by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick={showExport=!showExport}) { Text(if(showExport) "Chiudi esportazione" else "Esporta ZIP facoltativo") }
+    if(showExport) {
     Text("Lo ZIP non è cifrato. Dopo verifica dello ZIP le selezionate e i loro audio locali vengono rimossi. Le altre esportazioni conservano le prove. Le prove della settimana includono l’audio. Le correzioni devono essere salvate; la memoria dello stile può essere usata dal Polish cloud.")
     fun export(mode:PlusArchive.ExportMode,one:String?=null) {
         labExport=false;exportMode=mode.name;single=one
@@ -214,19 +224,20 @@ import java.util.Date
     }
     if(config && current!=null) OutlinedButton(onClick={export(PlusArchive.ExportMode.SINGLE,current)}) { Text("Esporta questa prova") }
     val eligible=rows.filter{PlusLab.eligible(it.second)}
-    val audioCount=eligible.count{PlusLab.needsAudio(c,it.first,it.second)}
+    val audioCount=eligible.count{PlusLab.needsAudio(c,it.first,it.second) && it.second.optJSONObject("labUsage")?.has("transcript")!=true}
     if(eligible.isNotEmpty()) {
-        Text("Solo ora, con questo pulsante, invii $audioCount audio a Groq e le trascrizioni a OpenAI. Note e correzioni restano nello ZIP. Limite stimato 0,10 USD per avvio. Tieni aperta l’app.")
+        Text("Completa solo i confronti mancanti ($audioCount audio a Groq, trascrizioni a OpenAI). Note e correzioni restano nello ZIP. Limite stimato 0,10 USD per avvio. Tieni aperta l’app.")
         Button(onClick={
             batch=ArrayList(eligible.map{it.first})
             labExport=true
             output.launch("laboratorio-dettature.zip")
         }) { Text("Esporta laboratorio ("+eligible.size+")") }
     }
-    if(config || eligible.isEmpty()) Button(enabled=marked>0,onClick={export(PlusArchive.ExportMode.SELECTED)}) { Text("Esporta e rimuovi le selezionate ($marked)") }
+    OutlinedButton(enabled=marked>0,onClick={export(PlusArchive.ExportMode.SELECTED)}) { Text("ZIP senza chiamate API e rimozione delle selezionate ($marked)") }
     if(config) OutlinedButton(enabled=reviewed>0,onClick={export(PlusArchive.ExportMode.REVIEWED)}) { Text("Esporta revisionate ($reviewed)") }
     if(config) OutlinedButton(onClick={export(PlusArchive.ExportMode.ALL)}) { Text("Esporta archivio completo (${rows.size})") }
     if(config) TextButton(onClick={ask="Cancellare tutto l’archivio e fermare la raccolta?"}) { Text("Svuota archivio") }
+    }
     if(ask.isNotEmpty()) AlertDialog(onDismissRequest={ask=""},title={Text(ask)},confirmButton={
         TextButton(onClick={
             val target=deleteId
