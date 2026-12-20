@@ -104,6 +104,36 @@ try:
                             Divider()
                             Padded {
                                 Text("AI polish"''')
+    replace(ui, '    var loaded by remember { mutableStateOf(false) }',
+        '''    var loaded by remember { mutableStateOf(false) }
+    var backupRevision by remember { mutableStateOf(0) }
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == Activity.RESULT_OK) backupRevision++
+    }''')
+    replace(ui, '    LaunchedEffect(Unit) {\n        val s = repo.get()',
+        '    LaunchedEffect(backupRevision) {\n        val s = repo.get()')
+    replace(ui, '                            NavRow("Style memory", "On-device examples · never uploaded")',
+        '''                            NavRow("Backup e ripristino", "Dizionario, stile e impostazioni · importa da OpenWispr") {
+                                backupLauncher.launch(Intent(context, PlusBackupActivity::class.java))
+                            }
+                            Divider()
+                            NavRow("Style memory", "On-device examples · never uploaded")''')
+    manifest = root / "android/app/src/main/AndroidManifest.xml"
+    replace(manifest, '        <activity\n            android:name=".StyleMemoryActivity"',
+        '''        <activity
+            android:name=".PlusBackupActivity"
+            android:exported="true"
+            android:label="Importa in OpenWispr Plus">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/jsonl" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".StyleMemoryActivity"''')
     controller = java / "DictationController.kt"
     replace(controller, '                transcript = _transcript.value,\n                text = text,',
         '                transcript = _transcript.value,\n'
@@ -134,10 +164,19 @@ try:
     for key in ["app_name", "process_text_label"]:
         replace(strings, f'<string name="{key}">OpenWispr</string>',
             f'<string name="{key}">OpenWispr Plus</string>')
-    for source in sorted((HERE / "src").glob("*.java")):
+    for source in sorted((HERE / "src").glob("*")):
+        if source.suffix not in (".java", ".kt"): continue
         dest = java / source.name
         if dest.exists():
             raise ValueError(f"{dest}: already exists; start from a clean upstream checkout")
+        changes[dest] = source.read_text(encoding="utf-8")
+    test_dir = root / "android/app/src/test/java/com/voicerewriter"
+    for source in sorted((HERE / "tests").glob("*.kt")):
+        dest = test_dir / source.name
+        if dest.exists():
+            raise ValueError(f"{dest}: already exists; start from a clean upstream checkout")
+        if not dest.parent.is_dir():
+            raise ValueError(f"{dest.parent}: upstream test directory missing")
         changes[dest] = source.read_text(encoding="utf-8")
 except (OSError, ValueError) as error:
     print(f"INCOMPATIBLE UPSTREAM: {error}", file=sys.stderr)
