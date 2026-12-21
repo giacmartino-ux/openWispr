@@ -13,6 +13,30 @@ class PlusLabTest {
         assertTrue(PlusLab.eligible(row.put("selected",true)))
         assertFalse(PlusLab.eligible(row.put("profile","Voce cloud · Polish locale")))
     }
+    @Test fun incompleteWeekCannotBeSilentlyExported() {
+        val row=JSONObject().put("profile","Voce locale · Polish locale · Medium").put("raw","Ciao.")
+            .put("result","Ciao.").put("corrected","Ciao!").put("reviewed",true).put("selected",true)
+            .put("labWeek",true).put("labIntent",false).put("includeAudio",false).put("labRevision",12)
+        assertTrue(PlusLab.eligible(row))
+        assertTrue(PlusArchive.audioAllowed(row))
+        assertTrue(PlusLab.pendingComparison(row,true))
+        assertTrue(PlusLab.pendingComparison(row,false))
+        assertTrue(PlusArchiveImport.recoverable(row,true))
+        val results=JSONObject().put("ibrida","Ciao!").put("online","Ciao!")
+        row.put("labResults",results).put("labReference","Ciao!").put("labReferenceSource","audio")
+        assertTrue(PlusLab.pendingComparison(row,true)) // audit missing
+        row.put("labGrammarAudit",JSONObject().put("offline",org.json.JSONArray()).put("ibrida",org.json.JSONArray()).put("online",org.json.JSONArray()))
+        assertFalse(PlusLab.pendingComparison(row,true))
+        assertTrue(PlusLab.pendingComparison(row,false))
+        assertFalse(PlusArchiveImport.recoverable(row,true))
+        assertFalse(PlusLab.pendingComparison(row.put("exported",true),false))
+    }
+    @Test fun newQueuedIntentDoesNotRequireExistingResults() {
+        val row=JSONObject().put("profile","Voce locale · Polish locale").put("raw","Ciao")
+            .put("corrected","Ciao.").put("selected",true).put("labIntent",true).put("labRevision",14)
+        assertTrue(PlusLab.pendingComparison(row,false))
+        assertFalse(PlusLab.pendingComparison(row.put("labIntent",false),false))
+    }
     @Test fun archivedProofDoesNotReenterQueue() {
         val row=JSONObject().put("id","test").put("timeMs",1L).put("selected",true)
             .put("corrected","Ciao.").put("raw","ciao").put("profile","Voce locale · Polish locale")

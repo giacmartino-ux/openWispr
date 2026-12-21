@@ -30,8 +30,8 @@ internal object PlusArchiveImport {
         }
         if(row.optBoolean("learned")) out.put("learned",true)
         if(row.has("corrected") || row.optBoolean("reviewed")) out.put("reviewed",true)
-        for(k in listOf("labIntent","labExcluded","skipVote","restoredComparison")) if(row.has(k))out.put(k,row.optBoolean(k))
-        out.put("labRevision",row.optInt("labRevision",10).coerceIn(1,13))
+        for(k in listOf("labIntent","labExcluded","skipVote","restoredComparison","labWeek","recoveredComparison")) if(row.has(k))out.put(k,row.optBoolean(k))
+        out.put("labRevision",row.optInt("labRevision",10).coerceIn(1,14))
         if(row.optString("reviewLearningId")==id)out.put("reviewLearningId",id)
         row.optJSONObject("labResults")?.let { values ->
             val copy=JSONObject()
@@ -76,7 +76,13 @@ internal object PlusArchiveImport {
             bb.getInt(24)==16000 && bb.getInt(28)==32000 && bb.getShort(32).toInt()==2 &&
             bb.getShort(34).toInt()==16 && bb.getInt(40).toLong()==file.length()-44 && (file.length()-44)%2L==0L
     }.getOrDefault(false)
-    fun restore(c:Context,uri:Uri,reopenId:String?=null):Result {
+    // Recover only incomplete, reviewed lab records with audio preserved in the exported ZIP.
+    fun recoverable(row:JSONObject,hasAudio:Boolean):Boolean =
+        hasAudio && row.optBoolean("labWeek") && row.optBoolean("reviewed") &&
+        row.optString("corrected").isNotBlank() && PlusLab.eligibleDraft(row) &&
+        PlusLab.draftPending(row,true)
+    fun restore(c:Context,uri:Uri,reopenId:String?=null,recoverMissing:Boolean=false):Result {
+        require(!recoverMissing || reopenId==null)
         require(DictationHistory.keepHistory(c))
         val root=c.noBackupFilesDir
         val dest=File(root,"voice-review").apply{mkdirs()}
@@ -112,6 +118,7 @@ internal object PlusArchiveImport {
             val ids=names.filter {it.endsWith(".json")}.map {it.removeSuffix(".json")}
             require(ids.isNotEmpty() && ids.size<=1000)
             require(names.filter{it.endsWith(".wav")}.all{it.removeSuffix(".wav") in ids})
+            val recoveryIds=mutableSetOf<String>()
             for(id in ids) {
                 val json=File(stage,"$id.json")
                 val row=JSONObject(json.readText())
@@ -119,6 +126,18 @@ internal object PlusArchiveImport {
                 if(row.has("audio")) require(row.getString("audio")=="$id.wav" && wave.exists())
                 if(wave.exists()) require(validWave(wave))
                 val clean=sanitize(row,id)
+                if(recoverMissing && recoverable(row,wave.isFile)) {
+                    val receipt=File(dest,"$id.json")
+                    val old=if(receipt.isFile)JSONObject(receipt.readText()) else null
+                    // Never overwrite active work or a completed receipt.
+                    if(old==null || (PlusArchive.exported(old) && PlusLab.modes.any{old.optJSONObject("labScores")?.has(it)!=true})) {
+                        recoveryIds.add(id)
+                        clean.remove("restoredComparison")
+                        clean.put("labIntent",true).put("recoveredComparison",true)
+                            .put("selected",true).put("includeAudio",true)
+                        if(old!=null)clean.put("labExcluded",old.optBoolean("labExcluded"))
+                    }
+                }
                 if(id==reopenId) {
                     val receipt=File(dest,"$id.json")
                     require(receipt.isFile)
@@ -132,9 +151,9 @@ internal object PlusArchiveImport {
                 json.writeText(clean.toString())
             }
             if(reopenId!=null)require(reopenId in ids)
-            val newIds=if(reopenId==null) ids.filter{!File(dest,"$it.json").exists()} else listOf(reopenId)
+            val newIds=if(recoverMissing) ids.filter{it in recoveryIds} else if(reopenId==null) ids.filter{!File(dest,"$it.json").exists()} else listOf(reopenId)
             val current=dest.listFiles().orEmpty()
-            require(current.count{it.extension=="json"}+newIds.count{it!=reopenId}<=1000)
+            require(current.count{it.extension=="json"}+newIds.count{!File(dest,"$it.json").exists()}<=1000)
             val addedSize=newIds.sumOf { File(stage,"$it.json").length()+File(stage,"$it.wav").length() }
             require(current.sumOf{it.length()}+addedSize<=MAX)
             // Serialized with archive writes. Validate every entry before touching old records.
@@ -143,8 +162,8 @@ internal object PlusArchiveImport {
                     val f=File(stage,"$id.$ext")
                     if(f.exists()) {
                         val target=File(dest,f.name)
-                        if(target.exists() && id==reopenId && ext=="json") {
-                            val backup=File(stage,"receipt-backup.json")
+                        if(target.exists() && (id==reopenId || id in recoveryIds) && ext=="json") {
+                            val backup=File(stage,"$id-receipt-backup.json")
                             check(target.renameTo(backup));replaced.add(target to backup)
                         }
                         require(!target.exists());check(f.renameTo(target));added.add(target)

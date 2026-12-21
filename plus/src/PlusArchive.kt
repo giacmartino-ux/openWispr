@@ -79,7 +79,7 @@ internal object PlusArchive {
         val obj=JSONObject().put("id",id).put("timeMs",System.currentTimeMillis()).put("category",category)
             .put("raw",s.raw).put("vocab",s.vocab).put("candidate",s.candidate).put("status",s.status)
             .put("result",s.result).put("delivery",s.delivery).put("profile",s.profile)
-            .put("rules",PlusRules.current(c).version).put("labRevision",13).put("paragraphMaxSentences",s.paragraphMaxSentences)
+            .put("rules",PlusRules.current(c).version).put("labRevision",14).put("paragraphMaxSentences",s.paragraphMaxSentences)
         if(pcm!=null) obj.put("durationSec",pcm.size/16000.0)
         if(s.processingMs>=0)obj.put("processingMs",s.processingMs)
         if(week(app)) obj.put("labWeek",true)
@@ -116,7 +116,8 @@ internal object PlusArchive {
     fun exported(row:JSONObject)=row.optBoolean("exported")
     fun reviewed(row:JSONObject)=exported(row) || row.optBoolean("reviewed") || row.has("corrected")
     fun include(row:JSONObject)=!exported(row) && row.optBoolean("selected")
-    fun audioAllowed(row:JSONObject)=row.optBoolean("includeAudio")
+    fun requiresLab(row:JSONObject)=!exported(row) && (row.optBoolean("labWeek") || row.optBoolean("recoveredComparison"))
+    fun audioAllowed(row:JSONObject)=requiresLab(row) || row.optBoolean("includeAudio")
     fun matches(row:JSONObject,mode:ExportMode)=!exported(row) && when(mode) {
         ExportMode.ALL, ExportMode.SINGLE -> true
         ExportMode.REVIEWED -> reviewed(row)
@@ -125,7 +126,9 @@ internal object PlusArchive {
     fun review(c:Context,id:String,corrected:String,selected:Boolean,audio:Boolean,markReviewed:Boolean,note:String?=null,rating:Int?=null,labIntent:Boolean?=null) {
         val row=read(c,id)
         check(!exported(row))
-        if(labIntent!=null) row.put("labIntent",labIntent)
+        if(week(c) && PlusLab.eligibleDraft(row)) row.put("labWeek",true)
+        if(requiresLab(row))row.put("labIntent",true)
+        else if(labIntent!=null) row.put("labIntent",labIntent)
         if(rating!=null) {
             require(rating in 0..5)
             if(rating==0) row.remove("rating") else row.put("rating",rating)
@@ -139,7 +142,7 @@ internal object PlusArchive {
             if(old!=corrected) { row.remove("skipVote"); row.remove("labRatings"); row.remove("labScores") }
             row.put("corrected",corrected).put("reviewed",true)
         }
-        row.put("selected",selected).put("includeAudio",audio)
+        row.put("selected",selected).put("includeAudio",audio || requiresLab(row))
         if(markReviewed && reviewed(row) && corrected!=row.getString("result")) {
             val sample=CorrectionSample(row.getLong("timeMs"),row.getString("category"),row.getString("result"),corrected,true)
             if(!row.optBoolean("learned") || old!=corrected || !row.has("reviewLearningId")) {
@@ -174,9 +177,11 @@ internal object PlusArchive {
     fun export(c:Context,uri:Uri,mode:ExportMode,only:String?,batch:List<String>?=null) {
         val keys=(batch ?: only?.let { listOf(it) } ?: ids(c)).filter { matches(read(c,it),mode) }
         require(keys.isNotEmpty())
-        if(mode==ExportMode.SELECTED) for(id in keys) {
+        for(id in keys) {
             val row=read(c,id)
-            check(!PlusLab.pending(c,id,row))
+            if(PlusArchive.requiresLab(row)) {
+                check(reviewed(row) && include(row) && !PlusLab.pending(c,id,row) && audio(c,id).isFile)
+            } else if(mode==ExportMode.SELECTED) check(!PlusLab.pending(c,id,row))
         }
         val hashes=mutableMapOf<String,ByteArray>()
         fun digest()=java.security.MessageDigest.getInstance("SHA-256")

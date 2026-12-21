@@ -33,6 +33,7 @@ import java.util.Date
     var tab by rememberSaveable { mutableStateOf(0) }
     var comparisonId by rememberSaveable { mutableStateOf<String?>(null) }
     var restoreId by rememberSaveable { mutableStateOf<String?>(null) }
+    var recoverMissing by rememberSaveable { mutableStateOf(false) }
     var showReceipts by rememberSaveable { mutableStateOf(false) }
     var draftKey by rememberSaveable { mutableStateOf("") }
     var draftValue by rememberSaveable { mutableStateOf("") }
@@ -64,18 +65,20 @@ import java.util.Date
             notice="Importazione archivio in corso…"
             val target=restoreId
             restoreId=null
+            val recover=recoverMissing
+            recoverMissing=false
             busy=true
             PlusArchive.submit {
-                val result=runCatching { PlusArchiveImport.restore(c,uri,target) }
+                val result=runCatching { PlusArchiveImport.restore(c,uri,target,recover) }
                 scope.launch {
                     busy=false;success=result.isSuccess
                     if(result.isSuccess && target!=null){reopen=target;comparisonId=null;tab=0}
                     notice=result.fold(
-                        { "Importate ${it.added} prove · ${it.skipped} già presenti" },
+                        { if(recover) "Recuperate ${it.added} prove incomplete. Completa i confronti in attesa." else "Importate ${it.added} prove · ${it.skipped} già presenti" },
                         { "Importazione non riuscita: controlla lo ZIP, la cronologia e lo spazio disponibile." })
                 }
             }
-        } else restoreId=null
+        } else {restoreId=null;recoverMissing=false}
     }
     val input=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) scope.launch {
@@ -137,7 +140,10 @@ import java.util.Date
             TextButton(onClick={preview=""}) { Text("Annulla") }
         }
     }
-    if(config) OutlinedButton(enabled=DictationHistory.keepHistory(c),onClick={restoreId=null;archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}) {
+    OutlinedButton(enabled=!busy&&!PlusLab.running.value&&DictationHistory.keepHistory(c),onClick={
+        restoreId=null;recoverMissing=true;archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))
+    }) { Text("Recupera confronti mancanti da ZIP") }
+    if(config) OutlinedButton(enabled=DictationHistory.keepHistory(c),onClick={restoreId=null;recoverMissing=false;archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}) {
         Text("Importa archivio ZIP dalla versione precedente")
     }
     }
@@ -187,7 +193,7 @@ import java.util.Date
                 if(PlusArchive.exported(r)) {
                     ReportTable(listOf(r),true)
                     Text("Testi e audio già rimossi dopo l’esportazione verificata. I numeri e i voti restano.")
-                    OutlinedButton(enabled=!busy&&!PlusLab.running.value,onClick={restoreId=id;archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}){Text("Riapri dal tuo ZIP")}
+                    OutlinedButton(enabled=!busy&&!PlusLab.running.value,onClick={restoreId=id;recoverMissing=false;archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}){Text("Riapri dal tuo ZIP")}
                 } else if(PlusLab.eligible(r) && !PlusLab.pending(c,id,r)) {
                     LabRating(r,busy) { votes ->
                         busy=true
@@ -213,6 +219,10 @@ import java.util.Date
         LinearProgressIndicator(Modifier.fillMaxWidth())
         return
     }
+    if((tab==0 || tab==2) && unfinished>0) Text("Confronti in attesa: nessuna prova incompleta verrà esportata. Il confronto invia audio a OpenAI e Groq; limite stimato 0,10 USD per avvio.")
+    if((tab==0 || tab==2) && unfinished>0) Button(enabled=!busy,onClick={
+        PlusLab.launch(c,exportRows.filter{(id,r)->PlusLab.pending(c,id,r)}.map{it.first})
+    },modifier=Modifier.fillMaxWidth()) { Text("Completa confronti in attesa ($unfinished)") }
     if(tab==0 && PlusLab.message.value.isNotBlank()) Text(PlusLab.message.value,style=MaterialTheme.typography.bodySmall)
     if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if(ask.isNotEmpty()) AlertDialog(onDismissRequest={ask=""},title={Text(ask)},confirmButton={
@@ -277,21 +287,21 @@ import java.util.Date
         val proposal=entry.optString("labReference")
         val edit=if(draftKey==id) draftValue else if(already) entry.optString("corrected",entry.optString("result")) else proposal.ifBlank{entry.optString("result")}
         val note=if(noteKey==id)noteValue else entry.optString("reviewNote")
-        val inLab=PlusArchive.week(c) && PlusLab.eligibleDraft(entry)
-        val audioHere=if(audioKey==id)audioChoice else file.isFile && (if(already)PlusArchive.audioAllowed(entry) else inLab)
+        val inLab=PlusArchive.requiresLab(entry) || (PlusArchive.week(c) && PlusLab.eligibleDraft(entry))
+        val audioHere=inLab || if(audioKey==id)audioChoice else file.isFile && (if(already)PlusArchive.audioAllowed(entry) else false)
         val canAssist=PlusLab.eligibleDraft(entry)
         val needsAssist=canAssist && PlusLab.draftPending(entry,audioHere && file.isFile)
         fun save() {
             if(busy) return
             val value=edit;val comment=note;val voice=audioHere && file.isFile
-            val intent=entry.optJSONObject("labResults")?.has("ibrida")==true && (!voice || entry.optJSONObject("labResults")?.has("online")==true)
+            val intent=PlusLab.eligibleDraft(entry) && (inLab || entry.optBoolean("labIntent") || entry.has("labResults"))
             busy=true;success=false
             PlusArchive.submit {
                 val saved=runCatching { PlusArchive.review(c,id,value,true,voice,true,comment,null,intent); PlusArchive.read(c,id) }.getOrNull()
                 scope.launch {
                     busy=false
                     if(saved!=null) {
-                        success=true;notice="Salvata e appresa. Prova tolta dalla coda."
+                        success=true;notice=if(PlusLab.pending(c,id,saved))"Correzione salvata. Confronto in attesa; non sarà esportata prima del completamento." else "Salvata e appresa. Prova pronta."
                         draftKey="";draftValue="";noteKey="";noteValue="";audioKey=""
                         rows=rows.map{if(it.first==id) id to saved else it}
                         reopen=null
@@ -301,11 +311,13 @@ import java.util.Date
                 }
             }
         }
-        if(file.isFile) Row {
+        if(inLab) {
+            Text(if(file.isFile) "Audio incluso: confronto obbligatorio per il laboratorio." else "Audio mancante: prova bloccata. Recupera l’audio o elimina manualmente la prova.")
+        } else if(file.isFile) Row {
             Checkbox(checked=audioHere,onCheckedChange={audioKey=id;audioChoice=it},enabled=!busy)
             Text("Includi audio nello ZIP e autorizza OpenAI e Groq per il confronto.")
         } else Text("Audio assente · confronto solo testuale")
-        if(needsAssist) Button(enabled=!busy,onClick={PlusLab.prepare(c,id,audioHere && file.isFile)},modifier=Modifier.fillMaxWidth()){
+        if(needsAssist) Button(enabled=!busy && (!inLab || file.isFile),onClick={PlusLab.prepare(c,id,audioHere && file.isFile)},modifier=Modifier.fillMaxWidth()){
             Text(if(proposal.isBlank())"Prepara confronto assistito" else "Completa confronto assistito")
         }
         if(proposal.isNotBlank() && edit!=proposal) OutlinedButton(enabled=!busy,onClick={draftKey=id;draftValue=proposal}){
@@ -315,7 +327,7 @@ import java.util.Date
         OutlinedTextField(value=note,onValueChange={if(it.length<=8000){noteKey=id;noteValue=it}},
             label={Text("Note facoltative")},enabled=!busy,modifier=Modifier.fillMaxWidth(),minLines=2)
         Button(enabled=!busy && edit.isNotBlank(),onClick={save()},modifier=Modifier.fillMaxWidth()){
-            Text(if(needsAssist)"Salva senza completare l’analisi" else "Conferma riferimento e salva")
+            Text(if(needsAssist && inLab)"Salva e metti in coda il confronto" else if(needsAssist)"Salva solo per lo ZIP" else "Conferma riferimento e salva")
         }
         TextButton(enabled=!busy,onClick={deleteId=id;ask="Eliminare questa prova e il suo audio?"}) { Text("Elimina prova") }
     }
@@ -340,7 +352,8 @@ import java.util.Date
         if(showSaved) for((id,r) in exportRows) key(id) {
             Text(r.optString("corrected").take(100))
             TextButton(enabled=!busy,onClick={reopen=id;tab=0}) { Text("Rivedi correzione") }
-            if(PlusArchive.audio(c,id).isFile || PlusArchive.audioAllowed(r)) Row {
+            if(PlusArchive.requiresLab(r)) Text(if(PlusArchive.audio(c,id).isFile) "Audio obbligatorio per il laboratorio" else "Audio mancante · prova bloccata")
+            else if(PlusArchive.audio(c,id).isFile || PlusArchive.audioAllowed(r)) Row {
                 Checkbox(checked=PlusArchive.audioAllowed(r),enabled=!busy,onCheckedChange={include->
                     busy=true
                     PlusArchive.submit {
@@ -352,7 +365,7 @@ import java.util.Date
             }
             TextButton(enabled=!busy,onClick={deleteId=id;ask="Eliminare questa prova e il suo audio?"}) { Text("Elimina prova") }
         }
-        Button(enabled=!busy && ready.isNotEmpty(),onClick={
+        Button(enabled=!busy && unfinished==0 && ready.isNotEmpty(),onClick={
             batch=ArrayList(ready.map{it.first})
             output.launch("laboratorio-dettature.zip")
         },modifier=Modifier.fillMaxWidth()) { Text("Esporta prove pronte ("+ready.size+")") }

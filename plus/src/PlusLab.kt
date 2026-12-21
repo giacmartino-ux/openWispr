@@ -38,16 +38,27 @@ internal object PlusLab {
     fun distance(a:String,b:String):Pair<Int,Int>?=score(a,b)?.let{it.edits to it.words}
     fun eligibleDraft(r:JSONObject)=!PlusArchive.exported(r) &&
         r.optString("profile").startsWith("Voce locale · Polish locale") && r.optString("raw").isNotBlank()
-    fun eligible(r:JSONObject)=PlusArchive.include(r) && r.optBoolean("labIntent",true) && r.optString("corrected").isNotBlank() && eligibleDraft(r)
+    // Intent is independent of completion. Legacy week records were incorrectly marked false on early save.
+    fun wantsComparison(r:JSONObject)=r.optBoolean("labWeek") || r.optBoolean("labIntent",true)
+    fun eligible(r:JSONObject)=PlusArchive.include(r) && wantsComparison(r) && r.optString("corrected").isNotBlank() && eligibleDraft(r)
     fun referencePending(r:JSONObject,audio:Boolean):Boolean = r.optString("labReference").isBlank() ||
         (audio && r.optString("labReferenceSource")!="audio") || !PlusGrammarAudit.valid(r)
     fun draftPending(r:JSONObject,audio:Boolean):Boolean = eligibleDraft(r) &&
-        (referencePending(r,audio) || r.optJSONObject("labResults")?.has("ibrida")!=true ||
-        (audio && r.optJSONObject("labResults")?.has("online")!=true))
+        (referencePending(r,audio) || r.optJSONObject("labResults")?.optString("ibrida").isNullOrBlank() ||
+        (audio && r.optJSONObject("labResults")?.optString("online").isNullOrBlank()))
     fun pending(c:Context,id:String,r:JSONObject):Boolean {
-        if(!eligible(r) || r.optBoolean("restoredComparison"))return false
+        return pendingComparison(r,PlusArchive.audio(c,id).isFile)
+    }
+    fun pendingComparison(r:JSONObject,audioExists:Boolean):Boolean {
+        if(PlusArchive.requiresLab(r) && PlusArchive.include(r) && PlusArchive.reviewed(r) && !eligible(r))return true
+        if(!eligible(r))return false
+        val audio=PlusArchive.audioAllowed(r)
+        if(audio && !audioExists)return true
+        // New and recovered laboratory records must have all the requested stages before export.
+        if(r.optInt("labRevision",10)>=14 || r.optBoolean("labWeek") || r.optBoolean("recoveredComparison"))
+            return draftPending(r,audio)
         val v=r.optJSONObject("labResults")
-        return v==null || !v.has("ibrida") || (needsAudio(c,id,r) && !v.has("online"))
+        return v==null || !v.has("ibrida") || (audio && !v.has("online"))
     }
     fun needsAudio(c:Context,id:String,r:JSONObject)=PlusArchive.audioAllowed(r) && PlusArchive.audio(c,id).isFile
     private fun post(url:String,key:String,body:RequestBody):JSONObject {
@@ -139,8 +150,8 @@ internal object PlusLab {
                 require(ids.isNotEmpty())
                 for(id in ids) {
                     val row=PlusArchive.read(app,id)
-                    require(if(prepareAudio!=null) eligibleDraft(row) else eligible(row))
-                    if(prepareAudio==null && PlusArchive.audioAllowed(row) && !needsAudio(app,id,row) && row.optJSONObject("labResults")?.has("online")!=true)throw LabError("Audio mancante. Prova conservata")
+                    if(!(if(prepareAudio!=null) eligibleDraft(row) else eligible(row)))throw LabError("Prova non compatibile con il confronto offline. Conservata.")
+                    if((prepareAudio==true || (prepareAudio==null && PlusArchive.audioAllowed(row))) && !PlusArchive.audio(app,id).isFile)throw LabError("Audio mancante. Prova conservata")
                 }
                 val s=runBlocking { SettingsRepository(app).get() }
                 val open=s.sttProfiles["openai"]?.key.orEmpty().ifBlank { if(s.provider=="openai") s.apiKey else "" }
@@ -152,6 +163,7 @@ internal object PlusLab {
                     val r=PlusArchive.read(app,id)
                     if(!(if(prepareAudio!=null) eligibleDraft(r) else eligible(r)))continue
                     val audio=if(prepareAudio!=null) prepareAudio && PlusArchive.audio(app,id).isFile else needsAudio(app,id,r)
+                    if(PlusArchive.requiresLab(r))r.put("includeAudio",true).put("labIntent",true)
                     val results=r.optJSONObject("labResults")?:JSONObject().put("offline",r.getString("result"))
                     val lab=r.optJSONObject("labUsage")?:JSONObject().put("model",model).put("voice",voice)
                     fun persist() { PlusArchive.write(app,id,r.put("labUsage",lab).put("labResults",results)) }
@@ -162,7 +174,8 @@ internal object PlusLab {
                         results.put(kind,formatLab(r,polish(text,open,lab,kind,r.optInt("labRevision",10))));r.remove("labGrammarAudit");persist()
                     }
                     update("Analisi ${done+1} di ${ids.size}")
-                    if(prepareAudio!=null) {
+                    val assisted=prepareAudio!=null || r.optInt("labRevision",10)>=14 || r.optBoolean("labWeek") || r.optBoolean("recoveredComparison")
+                    if(assisted) {
                         val needRef=r.optString("labReference").isBlank() || (audio && r.optString("labReferenceSource")!="audio")
                         if(needRef) {
                             var source=r.getString("raw")
@@ -197,13 +210,14 @@ internal object PlusLab {
                         }
                         runText("online",lab.getString("transcript"))
                     }
-                    if(prepareAudio!=null && !PlusGrammarAudit.valid(r)) {
+                    if(assisted && !PlusGrammarAudit.valid(r)) {
                         val bytes=PlusGrammarAudit.candidates(r).values.sumOf{it.toByteArray().size}
                         if(bytes>18000)throw LabError("Testi troppo lunghi per verifica grammaticale")
                         reserve(0.004)
                         update("Verifica grammaticale indipendente")
                         r.put("labGrammarAudit",grammarAudit(r,open,lab));persist()
                     }
+                    if(assisted && draftPending(r,audio))throw LabError("Confronto incompleto. Prova conservata")
                     done++
                 }
                 if(stop.get() || done!=ids.size)throw LabError("Interrotto")
