@@ -21,7 +21,7 @@ internal fun Settings.plusFormat(text: String, code: Boolean, explicit: Boolean,
 
 internal fun Settings.italianPrompt(tone: String, examples: String) = buildString {
     append(ItalianPunctuation.PROMPT)
-    if (useItalianGrammar(false)) append(" Correggi errori grammaticali e ortografici certi: congiuntivi, concordanze, articoli, apostrofi, preposizioni richieste dal verbo, parole chiaramente mal scritte e frasi spezzate. Non parafrasare. Conserva nomi, negazioni, tempi logici e dati numerici.")
+    if (useItalianGrammar(false)) append(" Correggi errori grammaticali e ortografici certi: congiuntivi, concordanze, articoli, apostrofi, preposizioni richieste dal verbo, parole chiaramente mal scritte e frasi spezzate. Ricostruisci l’intero periodo: non spezzare subordinate, preposizioni o verbo e complemento. Trasforma date complete e quantità degli acquisti in cifre; per elenchi espliciti usa una voce per riga. Non parafrasare. Conserva nomi, negazioni, tempi logici e valori numerici.")
     else append(" Conserva esattamente ogni parola.")
     when (polishLevel) {
         PolishLevel.FULL -> append(" Controlla l’intero periodo, distingui cause e domande, preserva le subordinate e separa le frasi autonome.")

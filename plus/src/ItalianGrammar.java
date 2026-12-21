@@ -89,6 +89,11 @@ public final class ItalianGrammar {
         new Rule("\\b(purtroppo)\\h+(?:non)\\h+(ci)\\h+(?:lo)\\h+(ho|hai|ha)\\b",
             m->m.group(1)+" non ce l'"+m.group(3),true),
         new Rule("\\b(qual)\\h+e'(?=\\s|[.,!?]|$)",m->m.group(1)+" è",true),
+        new Rule("(\\b(?:a meno che|purché|affinché|è necessario che|è importante che)\\h+(?:(?:lui|lei)\\h+)?(?:non\\h+)?)"+"("+alternatives(SINGULAR)+")\\b",
+            m->m.group(1)+caseLike(m.group(2),SINGULAR.get(m.group(2).toLowerCase(Locale.ROOT))),true),
+        new Rule("\\b(ce)\\h+(lo|la)\\h+(avevo|avevi|aveva|avevamo|avevate|avevano)\\b",
+            m->m.group(1)+" l'"+m.group(3),true),
+        new Rule("\\b(uno|una)\\h+(?:dei|delle)\\h+(cose)\\b",m->caseLike(m.group(1),"una")+" delle "+m.group(2),true),
         new Rule("\\b(senzaltro)\\b",m->caseLike(m.group(),"senz'altro"),true)
     );
     public static final class Audit {
@@ -136,11 +141,11 @@ public final class ItalianGrammar {
     }
     public static String repair(String text) {
         if(text==null || text.isEmpty() || ItalianPunctuation.protectedText(text))return text;
-        return dates(dates(scan(text).text,DATE),GENERAL_DATE);
+        return ItalianNumbers.dates(dates(dates(scan(text).text,DATE),GENERAL_DATE));
     }
     public static boolean faithful(String original,String candidate) {
         if(original==null || candidate==null || ItalianPunctuation.echoesPrompt(original,candidate))return false;
         // Exact old safeguard remains after canonicalizing only recognized rules.
-        return ItalianPunctuation.faithful(repair(original),repair(candidate));
+        return ItalianPunctuation.faithful(ItalianQuantities.repair(repair(original)),ItalianQuantities.repair(repair(candidate)));
     }
 }
