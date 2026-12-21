@@ -17,8 +17,9 @@ internal fun Settings.plusFormat(text: String, code: Boolean, explicit: Boolean,
 }
 
 internal fun Settings.italianPrompt(tone: String, examples: String) = buildString {
-    append(if (useItalianGrammar(false)) ItalianPunctuation.PROMPT.replace("stesse parole", "stesse informazioni") else ItalianPunctuation.PROMPT)
+    append(ItalianPunctuation.PROMPT)
     if (useItalianGrammar(false)) append(" Correggi solo errori grammaticali certi: congiuntivi, concordanze, articoli e apostrofi. Non parafrasare. Conserva nomi, negazioni, tempi logici e dati numerici.")
+    else append(" Conserva esattamente ogni parola.")
     when (polishLevel) {
         PolishLevel.FULL -> append(" Controlla l’intero periodo, distingui cause e domande, preserva le subordinate e separa le frasi autonome.")
         PolishLevel.MEDIUM -> append(" Ricomponi solo le frasi spezzate con sicurezza.")

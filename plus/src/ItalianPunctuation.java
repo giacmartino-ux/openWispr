@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 public final class ItalianPunctuation {
     private ItalianPunctuation() {}
     public static final String PROMPT =
-        "Dettatura italiana. Restituisci solo il testo, con le stesse parole nello stesso ordine. Non riscrivere il contenuto. "
+        "Dettatura italiana. Restituisci solo il testo, con le stesse informazioni nello stesso ordine. Non riscrivere il contenuto. "
         + "Conserva ripetizioni intenzionali, nomi, numeri e negazioni. Segui la sintassi anche se c'è una pausa: "
         + "tieni uniti soggetto e verbo, verbo e complemento, nome e specificazione. "
         + "Usa ? nelle domande dirette, anche brevi o consecutive, non in quelle indirette o nelle spiegazioni con perché. "
