@@ -10,15 +10,18 @@ internal fun Settings.plusFormat(text: String, code: Boolean, explicit: Boolean,
     val result = if (sttLanguage == "it" && formattingMode != FormattingMode.ORIGINAL && !code) {
         val fixed = PlusFormatter.fixItalianBreakNoun(text)
         val punctuated = if (italianPrecision) ItalianPunctuation.finish(fixed, explicit) else fixed
-        val repaired = if (useItalianGrammar(code) && !explicit) ItalianGrammar.repair(punctuated) else punctuated
-        rules?.transform(repaired) ?: repaired
+        val repaired = if (useItalianGrammar(code)) {
+            if (explicit) punctuated.split("\n").joinToString("\n"){ ItalianGrammar.repair(it) } else ItalianGrammar.repair(punctuated)
+        } else punctuated
+        val listed = if (italianPrecision) ItalianQuantities.repair(repaired) else repaired
+        rules?.transform(listed) ?: listed
     } else text
     return PlusFormatter.format(result, formattingMode, autoCapitalize, code, paragraphMaxSentences)
 }
 
 internal fun Settings.italianPrompt(tone: String, examples: String) = buildString {
     append(ItalianPunctuation.PROMPT)
-    if (useItalianGrammar(false)) append(" Correggi solo errori grammaticali certi: congiuntivi, concordanze, articoli e apostrofi. Non parafrasare. Conserva nomi, negazioni, tempi logici e dati numerici.")
+    if (useItalianGrammar(false)) append(" Correggi errori grammaticali e ortografici certi: congiuntivi, concordanze, articoli, apostrofi, preposizioni richieste dal verbo, parole chiaramente mal scritte e frasi spezzate. Non parafrasare. Conserva nomi, negazioni, tempi logici e dati numerici.")
     else append(" Conserva esattamente ogni parola.")
     when (polishLevel) {
         PolishLevel.FULL -> append(" Controlla l’intero periodo, distingui cause e domande, preserva le subordinate e separa le frasi autonome.")

@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 /** Italian spoken editing commands. Keep "punto" as a word. Never consume a quoted mention. */
 final class ItalianCommands {
     private static final String BREAK = "(?:vai\\h+)?(?:a\\h+capo|accapo)|la\\h+capo|nuova\\h+riga|nuovo\\h+paragrafo";
-    private static final String SIGN = "punto\\h+(?:interrogativo|esclamativo)";
+    private static final String SIGN = "(?:punto\\h+(?:interrogativo|esclamativo)|due\\h+punti)";
     private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern COMMAND = Pattern.compile(
         "(?<![\\p{L}\\p{N}'’_])(" + SIGN + "|" + BREAK + ")(?![\\p{L}\\p{N}_])", FLAGS);
@@ -34,7 +34,8 @@ final class ItalianCommands {
             while (left > last && (text.charAt(left-1)==' ' || text.charAt(left-1)=='\t')) left--;
             while (right < text.length() && (text.charAt(right)==' ' || text.charAt(right)=='\t')) right++;
             String token = m.group().toLowerCase(Locale.ROOT).replaceAll("\\h+", " ");
-            boolean sign = token.startsWith("punto ");
+            boolean colon = token.equals("due punti");
+            boolean sign = token.startsWith("punto ") || colon;
             boolean nextCommand = right < text.length() && COMMAND.matcher(text).region(right, text.length()).lookingAt();
             boolean standalone = left == 0 || boundary(text.charAt(left-1));
             boolean end = right == text.length() || boundary(text.charAt(right));
@@ -42,6 +43,7 @@ final class ItalianCommands {
             boolean chained = previousCommand && STRUCTURE.matcher(chunk).matches();
             if (left > 0 && !standalone && left == m.start() && !chained) continue;
             if (!chained && MENTION.matcher(chunk).find()) continue;
+            if (colon && !chained && !text.substring(Math.max(last,m.start()-120),m.start()).trim().matches("(?is).*\\b(?:appunti|elenco|lista|ingredienti|seguenti|spesa|testo|messaggio|ordine|nota|scrivi)[\\h,.;:]*$")  ) continue;
             if (!end && !nextCommand && !chained) continue;
             if (!standalone && !chained && !(sign || token.startsWith("vai ") ||
                     token.equals("nuova riga") || token.equals("nuovo paragrafo") ||
@@ -54,7 +56,7 @@ final class ItalianCommands {
             if (sign) {
                 if (out.length()>0 && ".!?".indexOf(out.charAt(out.length()-1))>=0 && !chained &&
                     !(out.length()>1 && out.charAt(out.length()-2)=='.')) out.setLength(out.length()-1);
-                out.append(token.endsWith("interrogativo") ? '?' : '!');
+                out.append(colon ? ':' : token.endsWith("interrogativo") ? '?' : '!');
             } else if (out.length()==0 || out.charAt(out.length()-1)!='\n') out.append('\n');
             while (right<text.length() && " \t.,;:!?".indexOf(text.charAt(right))>=0) right++;
             if (sign && right<text.length() && text.charAt(right)!='\n') out.append(' ');
@@ -67,3 +69,4 @@ final class ItalianCommands {
         return out.toString().replaceAll("\\h+\\n", "\n").replaceAll("\\n{2,}", "\n");
     }
 }
+

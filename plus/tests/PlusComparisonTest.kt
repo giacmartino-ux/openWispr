@@ -49,4 +49,28 @@ class PlusComparisonTest {
         assertEquals(0,PlusReport.make(listOf(row)).count)
         assertEquals(1,PlusReport.make(listOf(row),true).count)
     }
+    @Test fun assistedReferenceDoesNotChangeCandidates() {
+        val row=JSONObject().put("labRevision",12).put("profile","Voce locale · Polish locale").put("raw","Spero che funziona.")
+            .put("result","Spero che funziona.").put("labReference","Spero che funzioni.")
+            .put("labReferenceSource","audio").put("corrected","Spero che funzioni.")
+            .put("labResults",JSONObject().put("ibrida","Spero che funzioni.").put("online","Spero che funzioni."))
+        val audit=JSONObject("""{"offline":[{"original":"che funziona","correction":"che funzioni","reason":"Congiuntivo"}],"ibrida":[],"online":[]}""")
+        row.put("labGrammarAudit",PlusGrammarAudit.clean(audit,PlusGrammarAudit.candidates(row)))
+        assertTrue(PlusGrammarAudit.valid(row))
+        assertTrue(PlusLab.eligibleDraft(row))
+        assertFalse(PlusLab.draftPending(row,true))
+        val before=PlusReport.make(listOf(row))
+        assertEquals(3,before.grammarVersion)
+        assertEquals(1,before.columns.first().grammarErrors)
+        val candidates=PlusGrammarAudit.candidates(row)
+        row.put("corrected","Spero che funziona.")
+        val after=PlusReport.make(listOf(row))
+        assertEquals(listOf("offline"),after.winners)
+        assertEquals(1,after.columns.first().grammarErrors)
+        assertEquals(candidates,PlusGrammarAudit.candidates(row))
+        val invalid=JSONObject("""{"offline":[{"original":"testo inventato","correction":"altro","reason":"errore"}],"ibrida":[],"online":[]}""")
+        assertTrue(runCatching{PlusGrammarAudit.clean(invalid,candidates)}.isFailure)
+        row.put("labUsage",JSONObject().put("referenceSeconds",60).put("auditInput",1000))
+        assertEquals(0.0046,PlusReport.cost(listOf(row)).assistance,0.0000001)
+    }
 }

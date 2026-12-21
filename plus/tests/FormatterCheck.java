@@ -153,6 +153,12 @@ public final class FormatterCheck {
         test("false",String.valueOf(ItalianGrammar.faithful("Credo che non è vero.","Credo che sia vero.")));
         test("false",String.valueOf(ItalianGrammar.faithful("Sono nato il 09 06 63.","Sono nato il 09/06/64.")));
         test("true",String.valueOf(ItalianGrammar.faithful("Sono nato il 09 06 63.","Sono nato il 09/06/63.")));
+        test("Stanotte spero di riuscire a dormire.", ItalianGrammar.repair("Stanotte spero riuscire a dormire."));
+        test("Oggi è il 21/12/2026.", ItalianGrammar.repair("Oggi è il 21 12 2026."));
+        test("Ho segnato due punti.", PlusFormatter.spokenBreaks("Ho segnato due punti.",true,false));
+        test("Le cotolette.", ItalianGrammar.repair("Le cotolettte."));
+        test("Le cotolette.", ItalianGrammar.repair("Le cotolette."));
+        test("Finalmente senza il forte dolore.", ItalianGrammar.repair("Finalmente senza. Il forte dolore."));
         System.out.println("OK: " + count + " formatter tests");
     }
 }

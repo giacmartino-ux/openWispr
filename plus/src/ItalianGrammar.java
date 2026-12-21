@@ -27,6 +27,8 @@ public final class ItalianGrammar {
     private static final Map<String,String> AGREEMENT = dictionary("è","sono","era","erano","ha","hanno","aveva","avevano");
     private static final String SUBJECT = "(?:(?:le|i|gli)\\h+(?:persone|ragazzi|ragazze|bambini|bambine|amici|amiche|cose|parole|famiglie|domande|risposte|case|libri|giorni|nonni|nonne|studenti|studentesse))";
     private static final Pattern DATE = p("(\\b(?:sono nat[oa]|è nat[oa]|data di nascita(?:\\h+è)?)\\h+(?:il\\h+)?)([0-9]{1,2})\\h+([0-9]{1,2})\\h+([0-9]{4}|[0-9]{2})(?![0-9/])");
+    // General dates require a date cue or the article "il", plus a four-digit year.
+    private static final Pattern GENERAL_DATE = p("(\\b(?:il|del|dal|data(?: di oggi)?(?: che)?(?: è)?|oggi è|domani è|in data)\\h+)([0-9]{1,2})[ .]+([0-9]{1,2})[ .]+((?:19|20)[0-9]{2})(?![0-9/])");
     private static final class Rule {
         final Pattern regex; final Function<Matcher,String> change; final boolean grammar;
         Rule(String s, Function<Matcher,String> c, boolean grammar){regex=p(s);change=c;this.grammar=grammar;}
@@ -66,7 +68,28 @@ public final class ItalianGrammar {
             m -> m.group(1)+m.group(2),true),
         new Rule("\\bqual['’]è(?![\\p{L}\\p{M}\\p{N}])",m->caseLike(m.group(),"qual è"),false),
         new Rule("\\b(un)\\h+pò(?![\\p{L}\\p{M}\\p{N}])",m->m.group(1)+" po'",false),
-        new Rule("\\bdaccordo\\b",m->caseLike(m.group(),"d'accordo"),false)
+        new Rule("\\bdaccordo\\b",m->caseLike(m.group(),"d'accordo"),false),
+        // High-confidence missing prepositions with a restricted set of infinitives.
+        new Rule("(\\b(?:spero|speriamo|speravo|speravamo|cerco|cerchiamo|cercavo|dimenticato|dimenticata|in grado|bisogno|intenzione|ho voglia|hai voglia|abbiamo voglia))\\h+(?=(?:non\\h+)?(?:riuscire|dormire|fare|andare|venire|parlare|capire|sapere|vedere|trovare|aiutare|mangiare|scrivere|leggere|arrivare|tornare|incontrare|poter|potere|essere|avere|finire|ripartire|continuare|lavorare|ricordare|ascoltare|studiare|risolvere|pagare|stare|vivere|restare)\\b)",
+            m->m.group(1)+" di ",true),
+        new Rule("(\\b(?:riesco|riesci|riesce|riusciamo|riuscite|riescono|provo|proviamo|provi|provate))\\h+(?=(?:fare|dire|capire|dormire|scrivere|andare|venire|trovare|parlare|finire|mangiare|leggere|risolvere|ricordare|stare|vivere|restare|aprire|chiudere|pagare)\\b)",
+            m->m.group(1)+" a ",true),
+        new Rule("(\\b(?:finalmente|anche|ancora|proprio)\\h+senza)[.]\\s+(Il|Lo|La|I|Gli|Le|Un|Una)\\h+(?=\\p{L})",
+            m->m.group(1)+" "+m.group(2).toLowerCase(Locale.ROOT)+" ",true),
+        new Rule("(\\b(?:della mia|della nostra|di una)\\h+barca)[.?]\\s+A\\h+vela\\b",
+            m->m.group(1)+" a vela",true),
+        new Rule("\\b(?:cot{2,}olet{2,}|cotolet{3,})(ta|te|a|e)\\b",
+            m->caseLike(m.group(),m.group(1).endsWith("a")?"cotoletta":"cotolette"),true),
+        new Rule("\\b(cuoc[ao]|persona|chef|professionista|amico|amica|ospite|guida|maestro|maestra)\\h+dicezione\\b",
+            m->m.group(1)+" d'eccezione",true),
+        new Rule("\\b(cuoc[ao]|persona|chef|professionista|amico|amica|ospite|guida|maestro|maestra)\\h+di\\h+eccezione\\b",
+            m->m.group(1)+" d'eccezione",false),
+        new Rule("\\b(ce)\\h+(lo|la)\\h+(ho|hai|ha|abbiamo|avete|hanno)\\b",
+            m->m.group(1)+" l'"+m.group(3),true),
+        new Rule("\\b(purtroppo)\\h+(?:non)\\h+(ci)\\h+(?:lo)\\h+(ho|hai|ha)\\b",
+            m->m.group(1)+" non ce l'"+m.group(3),true),
+        new Rule("\\b(qual)\\h+e'(?=\\s|[.,!?]|$)",m->m.group(1)+" è",true),
+        new Rule("\\b(senzaltro)\\b",m->caseLike(m.group(),"senz'altro"),true)
     );
     public static final class Audit {
         public final int grammarErrors,words; public final boolean available;
@@ -90,15 +113,15 @@ public final class ItalianGrammar {
         return new Scan(fixed,errors);
     }
     public static Audit audit(String text) {
-        int words=0;if(text==null)return new Audit(0,0,false);
-        Matcher m=WORD.matcher(text);while(m.find())words++;
-        if(words==0 || ItalianPunctuation.protectedText(text))return new Audit(0,words,false);
-        return new Audit(scan(text).errors,words,true);
+        if(text==null)return new Audit(0,0,false);
+        // Keep quoted speech and technical tokens out of the rule-based check, not the entire document.
+        String checked=text.replaceAll("«[^»]*»|“[^”]*”|\"[^\"]*\"|\u0060[^\u0060]*\u0060|https?://\\S+|www\\.\\S+|\\S+@\\S+"," ");
+        int words=0;Matcher m=WORD.matcher(checked);while(m.find())words++;
+        if(words==0)return new Audit(0,words,false);
+        return new Audit(scan(checked).errors,words,true);
     }
-    public static String repair(String text) {
-        if(text==null || text.isEmpty() || ItalianPunctuation.protectedText(text))return text;
-        String fixed=scan(text).text;
-        Matcher m=DATE.matcher(fixed);StringBuffer out=new StringBuffer();
+    private static String dates(String fixed,Pattern pattern) {
+        Matcher m=pattern.matcher(fixed);StringBuffer out=new StringBuffer();
         while(m.find()){
             String day=m.group(2), month=m.group(3), year=m.group(4);
             int y=Integer.parseInt(year), d=Integer.parseInt(day), mo=Integer.parseInt(month);
@@ -110,6 +133,10 @@ public final class ItalianGrammar {
             else m.appendReplacement(out,Matcher.quoteReplacement(m.group()));
         }
         m.appendTail(out);return out.toString();
+    }
+    public static String repair(String text) {
+        if(text==null || text.isEmpty() || ItalianPunctuation.protectedText(text))return text;
+        return dates(dates(scan(text).text,DATE),GENERAL_DATE);
     }
     public static boolean faithful(String original,String candidate) {
         if(original==null || candidate==null || ItalianPunctuation.echoesPrompt(original,candidate))return false;

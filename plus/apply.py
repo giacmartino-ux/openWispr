@@ -445,6 +445,7 @@ try:
     private var diagnosticModel: String? = null
     private var diagnosticStatus = ""
     private var diagnosticProfile = ""
+    private var diagnosticParagraphMax = 2
     private var dictatedCommands = false''')
     replace(review, '                    val guardHindi = isTransliteratingModel(s)',
         '''                    diagnosticMode = PlusArchive.start(this@RewriteActivity)
@@ -457,6 +458,7 @@ try:
             diagnosticVocab = if (diagnosticTicket >= 0) spoken else ""
             diagnosticModel = null
             diagnosticStatus = "Polish non eseguito"
+            diagnosticParagraphMax = s.paragraphMaxSentences
             diagnosticProfile = (if (s.sttProvider == "local") "Voce locale" else "Voce cloud") +
                 " · " + (if (s.provider == "local") "Polish locale" else "Polish cloud") +
                 " · " + s.polishLevel.label + " · " + s.formattingMode.label + (if (s.sttProvider == "local") " · " + OnDeviceStt.resolveModel(s.sttModel, s.sttLanguage).take(60) else "") + (if (s.provider == "local") " · " + s.model.take(60) + " · T=" + s.temperature else "")
@@ -465,7 +467,7 @@ try:
         '''        if (!enqueued) setClipboard(result)
         if (diagnosticTicket >= 0) {
             val capture = PlusDiagnostics.Sample(diagnosticRaw, diagnosticVocab, diagnosticModel,
-                diagnosticStatus, result, if (enqueued) PlusDiagnostics.PENDING else "Copiato negli appunti", diagnosticProfile)
+                diagnosticStatus, result, if (enqueued) PlusDiagnostics.PENDING else "Copiato negli appunti", diagnosticProfile, diagnosticParagraphMax)
             if (diagnosticMode > 0 && PlusArchive.mode(this) > 0)
                 PlusArchive.save(this, capture, diagnosticAudio, dictationCategory.key)
             diagnosticAudio = null

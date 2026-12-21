@@ -1,6 +1,10 @@
 package com.voicerewriter
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,7 +67,7 @@ import org.json.JSONObject
                 Line("Parole valutate",r.columns.map{if(it.grammarWords>0)it.grammarWords.toString() else "—"})
             }
         }
-        Text("Grammatica: "+r.grammarCount+" brani comuni, controllo locale di concordanze, congiuntivi e articoli. Meno criticità è meglio; zero non certifica un testo perfetto. — = non valutato.",style=MaterialTheme.typography.bodySmall)
+        Text("Grammatica: "+r.grammarCount+" brani comuni · "+(if(r.grammarVersion==3) "verifica ChatGPT indipendente" else "controllo grammaticale locale")+". Meno criticità è meglio; zero non certifica un testo perfetto. — = non valutato.",style=MaterialTheme.typography.bodySmall)
         if(r.voted>0) Text("Voti su ${r.voted} brani comuni, separati dal risultato oggettivo.",style=MaterialTheme.typography.bodySmall)
         if(r.excluded>0) Text("${r.excluded} altri brani fuori dal confronto comune (incompleti o troppo lunghi).",style=MaterialTheme.typography.bodySmall)
         if("online" !in r.modes)Text("Online non disponibile nel confronto comune.",style=MaterialTheme.typography.bodySmall)
@@ -72,28 +76,21 @@ import org.json.JSONObject
     val cost=PlusReport.cost(rows)
     Text("Spesa stimata (centesimi di dollaro)",style=MaterialTheme.typography.titleMedium)
     Text("Offline: 0 · Ibrido: "+PlusReport.cents(cost.hybrid)+" · Online: "+PlusReport.cents(cost.online))
+    Text("Riferimento e verifica: "+PlusReport.cents(cost.assistance))
     Text("Totale: "+PlusReport.cents(cost.total)+" · stima, non fattura.",style=MaterialTheme.typography.bodySmall)
 }
 
-@Composable internal fun SynopticComparison(row:JSONObject) {
-    val reference=row.optString("corrected")
-    val variants=remember(row) { PlusLab.ratingModes(row).associateWith { mode ->
-        if(mode=="offline")row.optString("result") else row.optJSONObject("labResults")?.optString(mode).orEmpty()
-    } }
-    val passages by produceState<List<PlusComparison.Passage>?>(null,row) {
-        value=withContext(Dispatchers.Default){PlusComparison.passages(reference,variants)}
+@Composable internal fun SynopticComparison(row:JSONObject,referenceOverride:String?=null,onEdit:((String)->Unit)?=null,enabled:Boolean=true) {
+    val reference=referenceOverride?:row.optString("corrected",row.optString("labReference",row.optString("result")))
+    val variants=remember(row){PlusGrammarAudit.candidates(row)}
+    data class Comparison(val reference:String,val passages:List<PlusComparison.Passage>?,val scores:Map<String,PlusLab.Score?>)
+    val calculated by produceState<Comparison?>(null,reference,variants) {
+        value=withContext(Dispatchers.Default){Comparison(reference,PlusComparison.passages(reference,variants),variants.mapValues{PlusLab.score(it.value,reference)})}
     }
-    var font by rememberSaveable { mutableStateOf(17) }
-    val wide=LocalConfiguration.current.screenWidthDp>=600
-    var selected by rememberSaveable {mutableStateOf("offline")}
-    val visible=if(wide)variants.keys.toList() else listOf(selected.takeIf{it in variants}?:variants.keys.firstOrNull().orEmpty()).filter{it in variants}
-    Text("Confronto dei testi",style=MaterialTheme.typography.titleLarge)
-    Text(if(wide)"Leggi lo stesso passaggio nelle tre versioni; scorrono insieme." else "Ruota il telefono per vedere le tre versioni affiancate.",style=MaterialTheme.typography.bodySmall)
-    if(!wide && variants.isNotEmpty()) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        for(mode in variants.keys) {
-            FilterChip(selected==mode,onClick={selected=mode},label={Text(PlusReport.label(mode))},modifier=Modifier.weight(1f))
-        }
-    }
+    val comparison=calculated?.takeIf{it.reference==reference}
+    var font by rememberSaveable {mutableStateOf(17)}
+    Text("Quattro testi a confronto",style=MaterialTheme.typography.titleLarge)
+    Text("Ruota il telefono o scorri lateralmente. Il riferimento si può correggere prima di salvare; le differenze si aggiornano senza nuove chiamate API.",style=MaterialTheme.typography.bodySmall)
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         OutlinedButton(enabled=font>14,onClick={font-=1}){Text("A−")}
         Text("$font",modifier=Modifier.padding(top=12.dp))
@@ -101,28 +98,36 @@ import org.json.JSONObject
     }
     val backgrounds=listOf(Color(0xFFFFDAD6),Color(0xFFFFE6B7),Color(0xFFDCEAFF),Color(0xFFE9D9F9))
     val diffFg=Color(0xFF211C1A)
-    Text("Rosso: parole · ambra: segni · blu: maiuscole · viola: a capo. Barrato: parte mancante.",style=MaterialTheme.typography.bodySmall)
-    val blocks=passages
-    if(blocks==null) {
-        Text("Il tuo testo · riferimento 10/10",style=MaterialTheme.typography.titleMedium)
-        Text(reference,fontSize=font.sp,lineHeight=(font*1.35).sp)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            for(mode in visible) Column(Modifier.weight(1f)) {
-                Text(PlusReport.label(mode),style=MaterialTheme.typography.labelLarge)
-                Text(variants.getValue(mode),fontSize=font.sp,lineHeight=(font*1.35).sp)
+    Text("Rosso: parole · ambra: segni · blu: maiuscole · viola: a capo. Barrato: parte mancante. Verde: correzioni grammaticali suggerite.",style=MaterialTheme.typography.bodySmall)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width=((maxWidth-24.dp)/4).coerceAtLeast(168.dp)
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Card(Modifier.width(width)) {
+                Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("Riferimento",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+                    Text(if(onEdit==null && PlusArchive.reviewed(row)) "Tua revisione salvata" else when(row.optString("labReferenceSource")){
+                        "audio"->"Proposta OpenAI da audio"
+                        "testo"->"Proposta dal testo (senza audio)"
+                        else->"Bozza dalla trascrizione offline"
+                    },style=MaterialTheme.typography.bodySmall)
+                    if(onEdit!=null) OutlinedTextField(value=reference,onValueChange=onEdit,enabled=enabled,
+                        modifier=Modifier.fillMaxWidth(),textStyle=TextStyle(fontSize=font.sp,lineHeight=(font*1.35).sp),minLines=6)
+                    else SelectionContainer{Text(reference,fontSize=font.sp,lineHeight=(font*1.35).sp)}
+                }
             }
-        }
-    } else for(block in blocks) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("Il tuo testo · riferimento",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                Text(block.reference.trim(),fontSize=font.sp,lineHeight=(font*1.35).sp)
-                HorizontalDivider()
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    for(mode in visible) Column(Modifier.weight(1f)) {
-                        Text(PlusReport.label(mode),style=MaterialTheme.typography.labelLarge)
+            for(mode in PlusLab.modes) Card(Modifier.width(width)) {
+                Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text(PlusReport.label(mode),style=MaterialTheme.typography.titleMedium)
+                    val candidate=variants[mode]
+                    if(candidate==null)Text("Non disponibile",style=MaterialTheme.typography.bodySmall)
+                    else {
+                        val score=comparison?.scores?.get(mode)
+                        Text(if(score==null)if(comparison==null)"Calcolo…" else "Confronto non disponibile" else "${score.edits} differenze",style=MaterialTheme.typography.labelLarge)
+                        if(score!=null)Text("Parole ${score.lexical} · Segni ${score.punctuation} · Maiuscole ${score.casing} · A capo ${score.breaks}",style=MaterialTheme.typography.bodySmall)
+                        val blocks=comparison?.passages
                         val marked=buildAnnotatedString {
-                            for(part in block.variants[mode].orEmpty()) {
+                            if(blocks==null)append(candidate)
+                            else for(block in blocks) for(part in block.variants[mode].orEmpty()) {
                                 if(part.change==null)append(part.text)
                                 else withStyle(SpanStyle(background=backgrounds[part.change!!],color=diffFg,
                                     textDecoration=if(part.missing)TextDecoration.LineThrough else TextDecoration.Underline)) {
@@ -131,11 +136,24 @@ import org.json.JSONObject
                                 }
                             }
                         }
-                        Text(marked,fontSize=font.sp,lineHeight=(font*1.35).sp)
+                        SelectionContainer{Text(marked,fontSize=font.sp,lineHeight=(font*1.35).sp)}
+                        HorizontalDivider()
+                        val findings=PlusGrammarAudit.findings(row,mode)
+                        if(findings==null) Text("Verifica ChatGPT non disponibile",style=MaterialTheme.typography.bodySmall)
+                        else {
+                            Text("Grammatica · ${findings.length()} criticità",style=MaterialTheme.typography.labelLarge)
+                            for(i in 0 until findings.length()) {
+                                val issue=findings.getJSONObject(i)
+                                Text(issue.optString("original"),color=MaterialTheme.colorScheme.error)
+                                Surface(color=Color(0xFFD7F0D8),contentColor=Color(0xFF183D1C),modifier=Modifier.fillMaxWidth()){
+                                    Text(issue.optString("correction"),modifier=Modifier.padding(4.dp))
+                                }
+                                Text(issue.optString("reason"),style=MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
             }
         }
     }
-    if("online" !in variants)Text("Online non disponibile per questa prova.")
 }

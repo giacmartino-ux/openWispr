@@ -19,7 +19,7 @@ internal object PlusArchiveImport {
         for(k in listOf("category","raw","vocab","status","result","delivery","profile","rules")) {
             val value=row.getString(k); require(value.length<=500000); out.put(k,value)
         }
-        for(k in listOf("candidate","corrected")) if(row.has(k) && !row.isNull(k)) {
+        for(k in listOf("candidate","corrected","labReference")) if(row.has(k) && !row.isNull(k)) {
             val value=row.getString(k);require(value.length<=500000);out.put(k,value)
         }
         if(row.optInt("rating") in 1..5) out.put("rating",row.getInt("rating"))
@@ -31,7 +31,7 @@ internal object PlusArchiveImport {
         if(row.optBoolean("learned")) out.put("learned",true)
         if(row.has("corrected") || row.optBoolean("reviewed")) out.put("reviewed",true)
         for(k in listOf("labIntent","labExcluded","skipVote","restoredComparison")) if(row.has(k))out.put(k,row.optBoolean(k))
-        out.put("labRevision",row.optInt("labRevision",10).coerceIn(1,11))
+        out.put("labRevision",row.optInt("labRevision",10).coerceIn(1,12))
         if(row.optString("reviewLearningId")==id)out.put("reviewLearningId",id)
         row.optJSONObject("labResults")?.let { values ->
             val copy=JSONObject()
@@ -40,6 +40,9 @@ internal object PlusArchiveImport {
             }
             if(copy.length()>0)out.put("labResults",copy)
         }
+        if(row.optString("labReferenceSource") in listOf("audio","testo"))out.put("labReferenceSource",row.getString("labReferenceSource"))
+        if(row.has("paragraphMaxSentences"))out.put("paragraphMaxSentences",row.optInt("paragraphMaxSentences",2).coerceIn(2,4))
+        row.optJSONObject("labGrammarAudit")?.let{audit->runCatching{PlusGrammarAudit.clean(audit,PlusGrammarAudit.candidates(out))}.getOrNull()?.let{out.put("labGrammarAudit",it)}}
         row.optJSONObject("labRatings")?.let { values ->
             val copy=JSONObject()
             for(m in PlusLab.modes) if(values.optInt(m,-1) in 0..10)copy.put(m,values.getInt(m))
@@ -47,12 +50,12 @@ internal object PlusArchiveImport {
         }
         row.optJSONObject("labUsage")?.let { values ->
             val copy=JSONObject()
-            for(k in listOf("model","voice","transcript")) if(values.has(k)) {
+            for(k in listOf("model","voice","transcript","referenceTranscript","referenceVoice")) if(values.has(k)) {
                 val v=values.getString(k);require(v.length<=500000);copy.put(k,v)
             }
-            for(k in listOf("ibridaInput","ibridaOutput","onlineInput","onlineOutput"))
+            for(k in listOf("ibridaInput","ibridaOutput","onlineInput","onlineOutput","referenceInput","referenceOutput","auditInput","auditOutput"))
                 if(values.has(k))copy.put(k,values.getInt(k).also{require(it in 0..1000000)})
-            if(values.has("seconds"))copy.put("seconds",values.getDouble("seconds").also{require(it.isFinite()&&it in 0.0..86400.0)})
+            for(k in listOf("seconds","referenceSeconds"))if(values.has(k))copy.put(k,values.getDouble(k).also{require(it.isFinite()&&it in 0.0..86400.0)})
             out.put("labUsage",copy)
         }
         if(row.has("audioPosition"))out.put("audioPosition",row.optInt("audioPosition").coerceAtLeast(0))

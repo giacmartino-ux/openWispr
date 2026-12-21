@@ -34,6 +34,12 @@ import java.util.Date
     var comparisonId by rememberSaveable { mutableStateOf<String?>(null) }
     var restoreId by rememberSaveable { mutableStateOf<String?>(null) }
     var showReceipts by rememberSaveable { mutableStateOf(false) }
+    var draftKey by rememberSaveable { mutableStateOf("") }
+    var draftValue by rememberSaveable { mutableStateOf("") }
+    var noteKey by rememberSaveable { mutableStateOf("") }
+    var noteValue by rememberSaveable { mutableStateOf("") }
+    var audioKey by rememberSaveable { mutableStateOf("") }
+    var audioChoice by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tab,comparisonId,reopen) { scroll.scrollTo(0) }
     LaunchedEffect(tick) {
         rows=withContext(Dispatchers.IO) {
@@ -206,6 +212,7 @@ import java.util.Date
         LinearProgressIndicator(Modifier.fillMaxWidth())
         return
     }
+    if(tab==0 && PlusLab.message.value.isNotBlank()) Text(PlusLab.message.value,style=MaterialTheme.typography.bodySmall)
     if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if(ask.isNotEmpty()) AlertDialog(onDismissRequest={ask=""},title={Text(ask)},confirmButton={
         TextButton(onClick={
@@ -265,39 +272,49 @@ import java.util.Date
                 if(PlusArchive.audio(c,id).exists()) PlusArchive.progress(c,id,pos)
             }
         }
-        var edit by rememberSaveable(id) { mutableStateOf(entry.optString("corrected",entry.getString("result"))) }
-        var note by rememberSaveable(id) { mutableStateOf(entry.optString("reviewNote")) }
-        val inLab=PlusArchive.week(c) && !entry.optBoolean("restoredComparison") && (!already || entry.optBoolean("labIntent",false))
-        var audioHere by rememberSaveable(id) { mutableStateOf(file.isFile && (if(already) PlusArchive.audioAllowed(entry) else inLab)) }
+        val proposal=entry.optString("labReference")
+        val edit=if(draftKey==id) draftValue else if(already) entry.optString("corrected",entry.optString("result")) else proposal.ifBlank{entry.optString("result")}
+        val note=if(noteKey==id)noteValue else entry.optString("reviewNote")
+        val inLab=PlusArchive.week(c) && PlusLab.eligibleDraft(entry)
+        val audioHere=if(audioKey==id)audioChoice else file.isFile && (if(already)PlusArchive.audioAllowed(entry) else inLab)
+        val canAssist=PlusLab.eligibleDraft(entry)
+        val needsAssist=canAssist && PlusLab.draftPending(entry,audioHere && file.isFile)
         fun save() {
             if(busy) return
             val value=edit;val comment=note;val voice=audioHere && file.isFile
+            val intent=entry.optJSONObject("labResults")?.has("ibrida")==true && (!voice || entry.optJSONObject("labResults")?.has("online")==true)
             busy=true;success=false
             PlusArchive.submit {
-                val saved=runCatching { PlusArchive.review(c,id,value,true,voice,true,comment,null,if(already) null else inLab); PlusArchive.read(c,id) }.getOrNull()
+                val saved=runCatching { PlusArchive.review(c,id,value,true,voice,true,comment,null,intent); PlusArchive.read(c,id) }.getOrNull()
                 scope.launch {
                     busy=false
                     if(saved!=null) {
                         success=true;notice="Salvata e appresa. Prova tolta dalla coda."
+                        draftKey="";draftValue="";noteKey="";noteValue="";audioKey=""
                         rows=rows.map{if(it.first==id) id to saved else it}
                         reopen=null
                         if(already){comparisonId=id;tab=1}
                         android.widget.Toast.makeText(c,notice,android.widget.Toast.LENGTH_SHORT).show()
-                        if(inLab && PlusLab.pending(c,id,saved)) PlusLab.launch(c,listOf(id))
                     } else { success=false;notice="Salvataggio non riuscito. Riprova." }
                 }
             }
         }
-        OutlinedTextField(value=edit,onValueChange={edit=it},label={Text("Testo da correggere")},
-            enabled=!busy,modifier=Modifier.fillMaxWidth(),minLines=4)
-        OutlinedTextField(value=note,onValueChange={if(it.length<=8000) note=it},
-            label={Text("Note facoltative")},enabled=!busy,modifier=Modifier.fillMaxWidth(),minLines=2)
         if(file.isFile) Row {
-            Checkbox(checked=audioHere,onCheckedChange={audioHere=it},enabled=!busy)
-            Text(if(inLab) "Includi audio nel laboratorio e nello ZIP" else "Includi audio nello ZIP")
+            Checkbox(checked=audioHere,onCheckedChange={audioKey=id;audioChoice=it},enabled=!busy)
+            Text("Includi audio nello ZIP e autorizza OpenAI e Groq per il confronto.")
         } else Text("Audio assente · confronto solo testuale")
-        if(inLab) Text("Salva per apprendere e confrontare tramite OpenAI"+(if(audioHere && file.isFile) " e Groq." else "."))
-        Button(enabled=!busy && edit.isNotBlank(),onClick={save()},modifier=Modifier.fillMaxWidth()) { Text("Salva") }
+        if(needsAssist) Button(enabled=!busy,onClick={PlusLab.prepare(c,id,audioHere && file.isFile)},modifier=Modifier.fillMaxWidth()){
+            Text(if(proposal.isBlank())"Prepara confronto assistito" else "Completa confronto assistito")
+        }
+        if(proposal.isNotBlank() && edit!=proposal) OutlinedButton(enabled=!busy,onClick={draftKey=id;draftValue=proposal}){
+            Text("Usa proposta ChatGPT")
+        }
+        SynopticComparison(entry,edit,{if(it.length<=500000){draftKey=id;draftValue=it}},!busy)
+        OutlinedTextField(value=note,onValueChange={if(it.length<=8000){noteKey=id;noteValue=it}},
+            label={Text("Note facoltative")},enabled=!busy,modifier=Modifier.fillMaxWidth(),minLines=2)
+        Button(enabled=!busy && edit.isNotBlank(),onClick={save()},modifier=Modifier.fillMaxWidth()){
+            Text(if(needsAssist)"Salva senza completare l’analisi" else "Conferma riferimento e salva")
+        }
         TextButton(enabled=!busy,onClick={deleteId=id;ask="Eliminare questa prova e il suo audio?"}) { Text("Elimina prova") }
     }
     }
