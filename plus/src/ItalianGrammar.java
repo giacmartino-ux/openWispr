@@ -42,7 +42,7 @@ public final class ItalianGrammar {
         return Character.isUpperCase(src.codePointAt(0))?Character.toUpperCase(dst.charAt(0))+dst.substring(1):dst;
     }
     private static Rule mapped(String prefix,Map<String,String> dictionary) {
-        return new Rule(prefix+"("+alternatives(dictionary)+")\\b", m ->
+        return new Rule(prefix+"("+alternatives(dictionary)+")(?![\\p{L}\\p{M}\\p{N}])", m ->
             m.group(1)+caseLike(m.group(2),dictionary.get(m.group(2).toLowerCase(Locale.ROOT))),true);
     }
     private static final List<Rule> RULES = Arrays.asList(
@@ -58,10 +58,10 @@ public final class ItalianGrammar {
         new Rule("\\b(un)['’]\\h*(uomo|amico|anno|attimo|esempio|errore|oggetto|ufficio|incontro|evento)\\b",
             m -> m.group(1)+" "+m.group(2),true),
         // Only a duplicated copula inside an unfinished relative clause: not rhetorical repeats.
-        new Rule("(\\b(?:quell[oa]|ciò)\\h+che\\h+)(è|era)[.,…]\\s*(?:\\.\\s*)?\\2\\b(?=\\h+(?:il|lo|la|un|una|l['’]))",
+        new Rule("(\\b(?:quell[oa]|ciò)\\h+che\\h+)(è|era)[.,…]\\s*(?:\\.\\s*)?\\2(?![\\p{L}\\p{M}\\p{N}])(?=\\h+(?:il|lo|la|un|una|l['’]))",
             m -> m.group(1)+m.group(2),true),
-        new Rule("\\bqual['’]è\\b",m->caseLike(m.group(),"qual è"),false),
-        new Rule("\\b(un)\\h+pò\\b",m->m.group(1)+" po'",false),
+        new Rule("\\bqual['’]è(?![\\p{L}\\p{M}\\p{N}])",m->caseLike(m.group(),"qual è"),false),
+        new Rule("\\b(un)\\h+pò(?![\\p{L}\\p{M}\\p{N}])",m->m.group(1)+" po'",false),
         new Rule("\\bdaccordo\\b",m->caseLike(m.group(),"d'accordo"),false)
     );
     public static final class Audit {
