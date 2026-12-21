@@ -130,6 +130,26 @@ public final class FormatterCheck {
         test("Ti aspetto. Mai più.", fix("Ti aspetto. Mai più."));
         test("false", keep("Parlo, poi continuo.", "Parlo... poi continuo."));
         test("false", keep("La porta è chiusa.", "Dettatura italiana. Restituisci solo il testo. La porta è chiusa."));
+        test("Spero che funzioni.",ItalianGrammar.repair("Spero che funziona."));
+        test("Credo che tu abbia ragione.",ItalianGrammar.repair("Credo che tu hai ragione."));
+        test("Le persone sono felici.",ItalianGrammar.repair("Le persone è felici."));
+        test("In modo che le cose possano scorrere.",ItalianGrammar.repair("In modo che le cose possono scorrere."));
+        test("Ho un'amica e un amico.",ItalianGrammar.repair("Ho un amica e un'amico."));
+        test("Sono nato il 09/06/63.",ItalianGrammar.repair("Sono nato il 09 06 63."));
+        test("Sono nato il 31 02 63.",ItalianGrammar.repair("Sono nato il 31 02 63."));
+        test("I codici sono 09 06 63.",ItalianGrammar.repair("I codici sono 09 06 63."));
+        test("Così le cose sono semplici.",ItalianGrammar.repair("Così le cose sono semplici."));
+        test("Penso che non sia vero.",ItalianGrammar.repair("Penso che non è vero."));
+        test("«Credo che è vero.»",ItalianGrammar.repair("«Credo che è vero.»"));
+        test("È vero. È vero.",ItalianGrammar.repair("È vero. È vero."));
+        test("Quella che è la visita.",ItalianGrammar.repair("Quella che è. È la visita."));
+        test("1",String.valueOf(ItalianGrammar.audit("Spero che funziona.").grammarErrors));
+        test("0",String.valueOf(ItalianGrammar.audit("Spero che funzioni.").grammarErrors));
+        test("false",String.valueOf(ItalianGrammar.audit("«Spero che funziona.»").available));
+        test("true",String.valueOf(ItalianGrammar.faithful("Credo che tu hai ragione.","Credo che tu abbia ragione.")));
+        test("false",String.valueOf(ItalianGrammar.faithful("Credo che non è vero.","Credo che sia vero.")));
+        test("false",String.valueOf(ItalianGrammar.faithful("Sono nato il 09 06 63.","Sono nato il 09/06/64.")));
+        test("true",String.valueOf(ItalianGrammar.faithful("Sono nato il 09 06 63.","Sono nato il 09/06/63.")));
         System.out.println("OK: " + count + " formatter tests");
     }
 }

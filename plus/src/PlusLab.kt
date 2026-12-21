@@ -37,7 +37,7 @@ internal object PlusLab {
     fun eligible(r:JSONObject)=PlusArchive.include(r) && r.optBoolean("labIntent",true) && r.optString("corrected").isNotBlank() &&
         r.optString("profile").startsWith("Voce locale · Polish locale") && r.optString("raw").isNotBlank()
     fun pending(c:Context,id:String,r:JSONObject):Boolean {
-        if(!eligible(r))return false
+        if(!eligible(r) || r.optBoolean("restoredComparison"))return false
         val v=r.optJSONObject("labResults")
         return v==null || !v.has("ibrida") || (needsAudio(c,id,r) && !v.has("online"))
     }
@@ -57,9 +57,9 @@ internal object PlusLab {
             .addFormDataPart("file","audio.wav",file.asRequestBody("audio/wav".toMediaType())).build()
         return post("https://api.groq.com/openai/v1/audio/transcriptions",key,body).getString("text").trim().also{require(it.isNotBlank())}
     }
-    private fun polish(text:String,key:String,lab:JSONObject,kind:String):String {
+    private fun polish(text:String,key:String,lab:JSONObject,kind:String,revision:Int):String {
         val body=JSONObject().put("model",model).put("store",false).put("reasoning",JSONObject().put("effort","none"))
-            .put("instructions",instruction).put("input",text).put("max_output_tokens",2048)
+            .put("instructions",if(revision>=11) instruction.replace("Conserva parole, nomi, numeri e significato.","Conserva le informazioni, i nomi, i numeri, le negazioni e il significato. Correggi congiuntivi, concordanze, articoli e apostrofi quando sono certamente errati. Non parafrasare.") else instruction).put("input",text).put("max_output_tokens",2048)
         val res=post("https://api.openai.com/v1/responses",key,body.toString().toRequestBody("application/json".toMediaType()))
         val usage=res.getJSONObject("usage")
         lab.put(kind+"Input",usage.getInt("input_tokens")).put(kind+"Output",usage.getInt("output_tokens"))
@@ -75,7 +75,7 @@ internal object PlusLab {
             }
         }.trim()
         require(txt.isNotBlank())
-        return txt
+        return if(revision>=11) ItalianGrammar.repair(txt) else txt
     }
     fun launch(c:Context,ids:List<String>,uri:android.net.Uri?=null) {
         if(!lock.compareAndSet(false,true))return
@@ -114,7 +114,7 @@ internal object PlusLab {
                         if(results.has(kind))return
                         if(text.toByteArray().size>6000)throw LabError("Brano troppo lungo per il laboratorio")
                         reserve(0.0019)
-                        results.put(kind,polish(text,open,lab,kind));persist()
+                        results.put(kind,polish(text,open,lab,kind,r.optInt("labRevision",10)));persist()
                     }
                     update("Analisi ${done+1} di ${ids.size}")
                     runText("ibrida",r.getString("raw"))
@@ -159,7 +159,7 @@ internal object PlusLab {
     fun needsRating(r:JSONObject):Boolean = !PlusArchive.exported(r) && eligible(r) &&
         r.optJSONObject("labResults")?.optString("ibrida")?.isNotBlank()==true && !r.optBoolean("skipVote") && !ratingsComplete(r)
     fun receipt(r:JSONObject):JSONObject {
-        val out=JSONObject().put("id",r.getString("id")).put("timeMs",r.getLong("timeMs")).put("exported",true)
+        val out=JSONObject().put("id",r.getString("id")).put("timeMs",r.getLong("timeMs")).put("exported",true).put("labRevision",r.optInt("labRevision",10)).put("labExcluded",r.optBoolean("labExcluded"))
         val metrics=metrics(r)
         if(metrics.length()>0)out.put("labScores",metrics)
         r.optJSONObject("labRatings")?.let{out.put("labRatings",JSONObject(it.toString()))}
@@ -176,13 +176,16 @@ internal object PlusLab {
             val candidate=if(m=="offline") r.optString("result",variants.optString(m)) else variants.optString(m)
             if(candidate.isBlank())continue
             val v=score(candidate,r.optString("corrected"))?:continue
-            result.put(m,JSONObject().put("edits",v.edits).put("words",v.words).put("lexical",v.lexical)
-                .put("punctuation",v.punctuation).put("casing",v.casing).put("breaks",v.breaks))
+            val values=JSONObject().put("edits",v.edits).put("words",v.words).put("lexical",v.lexical)
+                .put("punctuation",v.punctuation).put("casing",v.casing).put("breaks",v.breaks)
+            val grammar=ItalianGrammar.audit(candidate)
+            if(grammar.available) values.put("grammarErrors",grammar.grammarErrors).put("grammarWords",grammar.words).put("grammarVersion",1)
+            result.put(m,values)
         }
         return result
     }
     fun summary(rows:List<JSONObject>):String {
-        val scored=rows.map{it to metrics(it)}
+        val scored=rows.filterNot{it.optBoolean("labExcluded")}.map{it to metrics(it)}
         val triples=scored.filter{(_,v)->modes.all{v.has(it)}}
         val compared=if(triples.isNotEmpty()) modes else modes.take(2)
         val sample=if(triples.isNotEmpty())triples else scored.filter{(_,v)->compared.all{v.has(it)}}

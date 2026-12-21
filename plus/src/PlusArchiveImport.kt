@@ -30,6 +30,32 @@ internal object PlusArchiveImport {
         }
         if(row.optBoolean("learned")) out.put("learned",true)
         if(row.has("corrected") || row.optBoolean("reviewed")) out.put("reviewed",true)
+        for(k in listOf("labIntent","labExcluded","skipVote","restoredComparison")) if(row.has(k))out.put(k,row.optBoolean(k))
+        out.put("labRevision",row.optInt("labRevision",10).coerceIn(1,11))
+        if(row.optString("reviewLearningId")==id)out.put("reviewLearningId",id)
+        row.optJSONObject("labResults")?.let { values ->
+            val copy=JSONObject()
+            for(m in PlusLab.modes) if(values.has(m)) {
+                val v=values.getString(m);require(v.length<=500000 && v.isNotBlank());copy.put(m,v)
+            }
+            if(copy.length()>0)out.put("labResults",copy)
+        }
+        row.optJSONObject("labRatings")?.let { values ->
+            val copy=JSONObject()
+            for(m in PlusLab.modes) if(values.optInt(m,-1) in 0..10)copy.put(m,values.getInt(m))
+            if(copy.length()>0)out.put("labRatings",copy)
+        }
+        row.optJSONObject("labUsage")?.let { values ->
+            val copy=JSONObject()
+            for(k in listOf("model","voice","transcript")) if(values.has(k)) {
+                val v=values.getString(k);require(v.length<=500000);copy.put(k,v)
+            }
+            for(k in listOf("ibridaInput","ibridaOutput","onlineInput","onlineOutput"))
+                if(values.has(k))copy.put(k,values.getInt(k).also{require(it in 0..1000000)})
+            if(values.has("seconds"))copy.put("seconds",values.getDouble("seconds").also{require(it.isFinite()&&it in 0.0..86400.0)})
+            out.put("labUsage",copy)
+        }
+        if(row.has("audioPosition"))out.put("audioPosition",row.optInt("audioPosition").coerceAtLeast(0))
         // Imported recordings must never be selected for sharing by default.
         out.put("includeAudio",false).put("selected",false)
         return out
@@ -45,12 +71,14 @@ internal object PlusArchiveImport {
             bb.getInt(24)==16000 && bb.getInt(28)==32000 && bb.getShort(32).toInt()==2 &&
             bb.getShort(34).toInt()==16 && bb.getInt(40).toLong()==file.length()-44 && (file.length()-44)%2L==0L
     }.getOrDefault(false)
-    fun restore(c:Context,uri:Uri):Result {
+    fun restore(c:Context,uri:Uri,reopenId:String?=null):Result {
         require(DictationHistory.keepHistory(c))
         val root=c.noBackupFilesDir
         val dest=File(root,"voice-review").apply{mkdirs()}
         val stage=File(root,"import-"+java.util.UUID.randomUUID()).apply{check(mkdir())}
         val added=mutableListOf<File>()
+        val replaced=mutableListOf<Pair<File,File>>()
+        var keepRecovery=false
         try {
             var bytes=0L
             val names=mutableSetOf<String>()
@@ -85,11 +113,23 @@ internal object PlusArchiveImport {
                 val wave=File(stage,"$id.wav")
                 if(row.has("audio")) require(row.getString("audio")=="$id.wav" && wave.exists())
                 if(wave.exists()) require(validWave(wave))
-                json.writeText(sanitize(row,id).toString())
+                val clean=sanitize(row,id)
+                if(id==reopenId) {
+                    val receipt=File(dest,"$id.json")
+                    require(receipt.isFile)
+                    val old=JSONObject(receipt.readText())
+                    require(PlusArchive.exported(old))
+                    clean.put("restoredComparison",true).put("labExcluded",old.optBoolean("labExcluded"))
+                    // Preserve the most recent receipt's votes and cohort.
+                    old.optJSONObject("labRatings")?.let{clean.put("labRatings",it)}
+                    clean.put("labRevision",old.optInt("labRevision",10))
+                }
+                json.writeText(clean.toString())
             }
-            val newIds=ids.filter{!File(dest,"$it.json").exists()}
+            if(reopenId!=null)require(reopenId in ids)
+            val newIds=if(reopenId==null) ids.filter{!File(dest,"$it.json").exists()} else listOf(reopenId)
             val current=dest.listFiles().orEmpty()
-            require(current.count{it.extension=="json"}+newIds.size<=1000)
+            require(current.count{it.extension=="json"}+newIds.count{it!=reopenId}<=1000)
             val addedSize=newIds.sumOf { File(stage,"$it.json").length()+File(stage,"$it.wav").length() }
             require(current.sumOf{it.length()}+addedSize<=MAX)
             // Serialized with archive writes. Validate every entry before touching old records.
@@ -98,6 +138,10 @@ internal object PlusArchiveImport {
                     val f=File(stage,"$id.$ext")
                     if(f.exists()) {
                         val target=File(dest,f.name)
+                        if(target.exists() && id==reopenId && ext=="json") {
+                            val backup=File(stage,"receipt-backup.json")
+                            check(target.renameTo(backup));replaced.add(target to backup)
+                        }
                         require(!target.exists());check(f.renameTo(target));added.add(target)
                     }
                 }
@@ -105,7 +149,8 @@ internal object PlusArchiveImport {
             return Result(newIds.size,ids.size-newIds.size)
         } catch(e:Exception) {
             added.forEach { it.delete() }
+            replaced.forEach{(target,backup)->if(!backup.renameTo(target))keepRecovery=true}
             throw e
-        } finally { stage.deleteRecursively() }
+        } finally { if(!keepRecovery)stage.deleteRecursively() }
     }
 }

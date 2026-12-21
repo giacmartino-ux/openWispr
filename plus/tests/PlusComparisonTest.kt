@@ -28,4 +28,25 @@ class PlusComparisonTest {
         assertEquals(0,report.columns[1].total)
         assertEquals(2,PlusReport.make(listOf(partial),true).columns.size)
     }
+    @Test fun grammarIndependentFromReferenceAndVotes() {
+        val row=JSONObject().put("corrected","Spero che funziona.").put("result","Spero che funziona.")
+            .put("labResults",JSONObject().put("ibrida","Spero che funzioni.").put("online","Spero che funzioni."))
+            .put("labRatings",JSONObject().put("offline",10).put("ibrida",2).put("online",3))
+        val r=PlusReport.make(listOf(row))
+        assertEquals(listOf("offline"),r.winners)
+        assertEquals(1,r.grammarCount)
+        assertEquals(1,r.columns.first().grammarErrors)
+        assertEquals(0,r.columns[1].grammarErrors)
+        assertEquals(3,r.columns[1].grammarWords)
+        row.put("id","test").put("timeMs",1L)
+        val receipt=PlusLab.receipt(row)
+        assertEquals(r.columns,PlusReport.make(listOf(receipt)).columns)
+        val old=JSONObject(receipt.toString())
+        for(m in PlusLab.modes)old.getJSONObject("labScores").getJSONObject(m).remove("grammarVersion")
+        assertEquals(0,PlusReport.make(listOf(old)).grammarCount)
+        assertEquals("—",PlusReport.make(listOf(old)).columns[0].grammarRate)
+        row.put("labExcluded",true)
+        assertEquals(0,PlusReport.make(listOf(row)).count)
+        assertEquals(1,PlusReport.make(listOf(row),true).count)
+    }
 }

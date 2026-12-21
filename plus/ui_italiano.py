@@ -93,6 +93,18 @@ def apply_ui(java, read, replace, changes):
                             modifier=Modifier.fillMaxWidth()
                         ) { Text("Laboratorio e revisioni") }
                         Spacer(Modifier.height(12.dp))''')
+    replace(home,'        var showAllUnfinished by remember { mutableStateOf(false) }','''        var showAllUnfinished by remember { mutableStateOf(false) }
+        var showGeneralHistory by remember { mutableStateOf(false) }
+        val labActive = PlusArchive.week(ctx)''')
+    replace(home,'                        when {\n                            d == null -> Unit','''                        if (labActive) {
+                            Text("Per correggere e insegnare durante il laboratorio usa Laboratorio e revisioni.")
+                            androidx.compose.material3.TextButton(onClick={showGeneralHistory=!showGeneralHistory}) {
+                                Text(if(showGeneralHistory) "Nascondi cronologia generale" else "Mostra cronologia generale")
+                            }
+                        }
+                        when {
+                            labActive && !showGeneralHistory -> Unit
+                            d == null -> Unit''')
     # Exact quoted-string substitutions, scoped to presentation files.
     from pathlib import Path
     current=None

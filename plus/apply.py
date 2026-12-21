@@ -403,7 +403,7 @@ try:
     replace(ui, '                                    ToggleRowBare("Comandi vocali a capo", spokenBreakCommands)',
         '''                                    if (sttLanguage == "it") {
                                         ToggleRowBare("Precisione italiano", italianPrecision) { italianPrecision = it; persist() }
-                                        Text("Più contesto per Parakeet, controllo di frasi, domande ed elenchi. Il Polish deve conservare le parole. Può richiedere più tempo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("Più contesto per Parakeet, controllo di frasi, domande ed elenchi. Con Media o Completa corregge anche errori grammaticali certi, senza cambiare il significato.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Spacer(Modifier.height(10.dp))
                                     }
                                     ToggleRowBare("Comandi vocali italiani", spokenBreakCommands)''')
@@ -518,7 +518,8 @@ try:
             '                val prompt = if (precise) ' + cfg + '.italianPrompt(tone, examples) else buildString {')
         replace(file, 'val polished = RewriteEngine.cleanOutput(' + out + ')',
             'val polished = RewriteEngine.cleanOutput(' + out + ', precise)\n'
-            '                        val acceptedPolish = if (precise) ItalianPunctuation.faithful(cleaned, polished)\n'
+            '                        val acceptedPolish = if (precise && ' + cfg + '.useItalianGrammar(isCode)) ItalianGrammar.faithful(cleaned, polished)\n'
+            '                            else if (precise) ItalianPunctuation.faithful(cleaned, polished)\n'
             '                            else !ItalianPunctuation.echoesPrompt(cleaned, polished) && RewriteEngine.preservesContent(cleaned, polished, relaxed)')
         replace(file, 'if (polished.isBlank() || !RewriteEngine.preservesContent(cleaned, polished, relaxed)) {',
             ('''if (diagnosticTicket >= 0) {

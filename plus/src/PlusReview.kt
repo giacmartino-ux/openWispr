@@ -32,6 +32,8 @@ import java.util.Date
     var config by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var comparisonId by rememberSaveable { mutableStateOf<String?>(null) }
+    var restoreId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showReceipts by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tab,comparisonId,reopen) { scroll.scrollTo(0) }
     LaunchedEffect(tick) {
         rows=withContext(Dispatchers.IO) {
@@ -54,15 +56,20 @@ import java.util.Date
     val archiveInput=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) {
             notice="Importazione archivio in corso…"
+            val target=restoreId
+            restoreId=null
+            busy=true
             PlusArchive.submit {
-                val result=runCatching { PlusArchiveImport.restore(c,uri) }
+                val result=runCatching { PlusArchiveImport.restore(c,uri,target) }
                 scope.launch {
+                    busy=false;success=result.isSuccess
+                    if(result.isSuccess && target!=null){reopen=target;comparisonId=null;tab=0}
                     notice=result.fold(
                         { "Importate ${it.added} prove · ${it.skipped} già presenti" },
                         { "Importazione non riuscita: controlla lo ZIP, la cronologia e lo spazio disponibile." })
                 }
             }
-        }
+        } else restoreId=null
     }
     val input=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) scope.launch {
@@ -124,7 +131,7 @@ import java.util.Date
             TextButton(onClick={preview=""}) { Text("Annulla") }
         }
     }
-    if(config) OutlinedButton(enabled=DictationHistory.keepHistory(c),onClick={archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}) {
+    if(config) OutlinedButton(enabled=DictationHistory.keepHistory(c),onClick={restoreId=null;archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}) {
         Text("Importa archivio ZIP dalla versione precedente")
     }
     }
@@ -140,11 +147,13 @@ import java.util.Date
         if(chosen==null) {
             LabPanel(c,rows)
             Text("Singole prove",style=MaterialTheme.typography.titleLarge)
-            for((id,r) in rows.filter{PlusArchive.reviewed(it.second)}) key(id) {
+            val nReceipts=rows.count{PlusArchive.exported(it.second)}
+            if(nReceipts>0) TextButton(onClick={showReceipts=!showReceipts}) {Text((if(showReceipts)"Nascondi" else "Mostra")+" prove già esportate ($nReceipts)")}
+            for((id,r) in rows.filter{PlusArchive.reviewed(it.second) && (showReceipts || !PlusArchive.exported(it.second))}) key(id) {
                 val archived=PlusArchive.exported(r)
                 OutlinedButton(onClick={comparisonId=id},modifier=Modifier.fillMaxWidth()) {
                     Text(DateFormat.getDateTimeInstance().format(Date(r.optLong("timeMs"))) +
-                        if(archived) " · già esportata" else " · "+r.optString("corrected").take(65))
+                        (if(archived) " · già esportata" else " · "+r.optString("corrected").take(65)) + if(r.optBoolean("labExcluded")) " · esclusa" else "")
                 }
             }
         } else {
@@ -156,9 +165,22 @@ import java.util.Date
                 if(file.isFile) ReviewAudio(file.path,r.optInt("audioPosition")) { pos ->
                     PlusArchive.submit { if(PlusArchive.audio(c,id).exists()) PlusArchive.progress(c,id,pos) }
                 }
+                OutlinedButton(enabled=!busy&&!PlusLab.running.value,onClick={
+                    busy=true
+                    PlusArchive.submit {
+                        val saved=runCatching{PlusArchive.read(c,id).let{PlusArchive.write(c,id,it.put("labExcluded",!it.optBoolean("labExcluded")));it}}.getOrNull()
+                        scope.launch{
+                            busy=false;success=saved!=null
+                            notice=if(saved==null)"Modifica non riuscita" else if(saved.optBoolean("labExcluded"))"Esclusa dalle statistiche" else "Inclusa nelle statistiche"
+                            if(saved!=null)rows=rows.map{if(it.first==id) id to saved else it}
+                        }
+                    }
+                }){Text(if(r.optBoolean("labExcluded"))"Includi nelle statistiche" else "Escludi dalle statistiche")}
+                if(!PlusArchive.exported(r)) OutlinedButton(enabled=!busy&&!PlusLab.running.value,onClick={reopen=id;comparisonId=null;tab=0}) {Text("Rivedi il mio riferimento")}
                 if(PlusArchive.exported(r)) {
                     ReportTable(listOf(r),true)
                     Text("Testi e audio già rimossi dopo l’esportazione verificata. I numeri e i voti restano.")
+                    OutlinedButton(enabled=!busy&&!PlusLab.running.value,onClick={restoreId=id;archiveInput.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}){Text("Riapri dal tuo ZIP")}
                 } else if(PlusLab.eligible(r) && !PlusLab.pending(c,id,r)) {
                     LabRating(r,busy) { votes ->
                         busy=true
@@ -245,7 +267,7 @@ import java.util.Date
         }
         var edit by rememberSaveable(id) { mutableStateOf(entry.optString("corrected",entry.getString("result"))) }
         var note by rememberSaveable(id) { mutableStateOf(entry.optString("reviewNote")) }
-        val inLab=PlusArchive.week(c) && (!already || entry.optBoolean("labIntent",false))
+        val inLab=PlusArchive.week(c) && !entry.optBoolean("restoredComparison") && (!already || entry.optBoolean("labIntent",false))
         var audioHere by rememberSaveable(id) { mutableStateOf(file.isFile && (if(already) PlusArchive.audioAllowed(entry) else inLab)) }
         fun save() {
             if(busy) return
@@ -259,6 +281,7 @@ import java.util.Date
                         success=true;notice="Salvata e appresa. Prova tolta dalla coda."
                         rows=rows.map{if(it.first==id) id to saved else it}
                         reopen=null
+                        if(already){comparisonId=id;tab=1}
                         android.widget.Toast.makeText(c,notice,android.widget.Toast.LENGTH_SHORT).show()
                         if(inLab && PlusLab.pending(c,id,saved)) PlusLab.launch(c,listOf(id))
                     } else { success=false;notice="Salvataggio non riuscito. Riprova." }

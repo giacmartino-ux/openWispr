@@ -79,7 +79,7 @@ internal object PlusArchive {
         val obj=JSONObject().put("id",id).put("timeMs",System.currentTimeMillis()).put("category",category)
             .put("raw",s.raw).put("vocab",s.vocab).put("candidate",s.candidate).put("status",s.status)
             .put("result",s.result).put("delivery",s.delivery).put("profile",s.profile)
-            .put("rules",PlusRules.current(c).version)
+            .put("rules",PlusRules.current(c).version).put("labRevision",11)
         if(pcm!=null) obj.put("durationSec",pcm.size/16000.0)
         if(week(app)) obj.put("labWeek",true)
         submit {

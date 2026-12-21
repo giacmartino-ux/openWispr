@@ -1,0 +1,115 @@
+package com.voicerewriter;
+
+import java.util.*;
+import java.util.regex.*;
+import java.util.function.Function;
+
+/** Conservative, local and auditable transformations. Does not paraphrase or change facts.
+ * Grammar audit is intentionally a lower bound: absence of flags is not proof of correctness. */
+public final class ItalianGrammar {
+    private ItalianGrammar() {}
+    private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static Pattern p(String regex) { return Pattern.compile(regex, FLAGS); }
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{M}]+(?:['’][\\p{L}\\p{M}]+)*");
+    private static final String TRIGGER = "(?:spero|speriamo|credo|crediamo|penso|pensiamo|temo|temiamo|dubito|dubitiamo)";
+    private static final String PREFIX = "(\\b"+TRIGGER+"\\h+che\\h+(?:(?:non)\\h+)?)";
+    private static Map<String,String> dictionary(String... pairs) {
+        Map<String,String> out=new LinkedHashMap<>();
+        for(int i=0;i<pairs.length;i+=2) out.put(pairs[i],pairs[i+1]);
+        return Collections.unmodifiableMap(out);
+    }
+    private static final Map<String,String> SINGULAR = dictionary(
+        "è","sia","ha","abbia","funziona","funzioni","va","vada","può","possa","deve","debba",
+        "viene","venga","sta","stia","fa","faccia","riesce","riesca","sa","sappia","capisce","capisca");
+    private static final Map<String,String> FIRST = dictionary("sono","sia","ho","abbia","posso","possa","devo","debba","vado","vada");
+    private static final Map<String,String> SECOND = dictionary("sei","sia","hai","abbia","puoi","possa","devi","debba","vai","vada","fai","faccia","sai","sappia","riesci","riesca","capisci","capisca");
+    private static final Map<String,String> PLURAL = dictionary("sono","siano","hanno","abbiano","possono","possano","devono","debbano","vanno","vadano","riescono","riescano","capiscono","capiscano");
+    private static final Map<String,String> AGREEMENT = dictionary("è","sono","era","erano","ha","hanno","aveva","avevano");
+    private static final String SUBJECT = "(?:(?:le|i|gli)\\h+(?:persone|ragazzi|ragazze|bambini|bambine|amici|amiche|cose|parole|famiglie|domande|risposte|case|libri|giorni|nonni|nonne|studenti|studentesse))";
+    private static final Pattern DATE = p("(\\b(?:sono nat[oa]|è nat[oa]|data di nascita(?:\\h+è)?)\\h+(?:il\\h+)?)([0-9]{1,2})\\h+([0-9]{1,2})\\h+([0-9]{4}|[0-9]{2})(?![0-9/])");
+    private static final class Rule {
+        final Pattern regex; final Function<Matcher,String> change; final boolean grammar;
+        Rule(String s, Function<Matcher,String> c, boolean grammar){regex=p(s);change=c;this.grammar=grammar;}
+    }
+    private static String alternatives(Map<String,String> m) {
+        List<String> keys=new ArrayList<>(m.keySet());
+        keys.sort(Comparator.comparingInt(String::length).reversed());
+        StringBuilder out=new StringBuilder();
+        for(String k:keys){if(out.length()>0)out.append('|');out.append(k);}
+        return out.toString();
+    }
+    private static String caseLike(String src,String dst) {
+        return Character.isUpperCase(src.codePointAt(0))?Character.toUpperCase(dst.charAt(0))+dst.substring(1):dst;
+    }
+    private static Rule mapped(String prefix,Map<String,String> dictionary) {
+        return new Rule(prefix+"("+alternatives(dictionary)+")\\b", m ->
+            m.group(1)+caseLike(m.group(2),dictionary.get(m.group(2).toLowerCase(Locale.ROOT))),true);
+    }
+    private static final List<Rule> RULES = Arrays.asList(
+        mapped("(\\b"+TRIGGER+"\\h+che\\h+(?:lui|lei|egli|ella)\\h+(?:non\\h+)?)",SINGULAR),
+        mapped("(\\b"+TRIGGER+"\\h+che\\h+io\\h+(?:non\\h+)?)",FIRST),
+        mapped("(\\b"+TRIGGER+"\\h+che\\h+tu\\h+(?:non\\h+)?)",SECOND),
+        mapped("(\\b"+TRIGGER+"\\h+che\\h+loro\\h+(?:non\\h+)?)",PLURAL),
+        mapped(PREFIX,SINGULAR),
+        mapped("(\\b(?:in modo\\h+che|affinché|così\\h+che)\\h+(?:"+SUBJECT+"|loro)\\h+(?:non\\h+)?)",PLURAL),
+        mapped("(\\b"+SUBJECT+"(?:\\h+che\\h+(?:ho|hai|ha|abbiamo|avete|hanno)\\h+[\\p{L}]+(?:ato|uto|ito))?\\h+(?:non\\h+)?)",AGREEMENT),
+        new Rule("\\b(un)\\h+(amica|idea|occasione|esperienza|ora|isola|emozione|iniziativa|opportunità|esigenza|abitudine)\\b",
+            m -> m.group(1)+"'"+m.group(2),true),
+        new Rule("\\b(un)['’]\\h*(uomo|amico|anno|attimo|esempio|errore|oggetto|ufficio|incontro|evento)\\b",
+            m -> m.group(1)+" "+m.group(2),true),
+        // Only a duplicated copula inside an unfinished relative clause: not rhetorical repeats.
+        new Rule("(\\b(?:quell[oa]|ciò)\\h+che\\h+)(è|era)[.,…]\\s*(?:\\.\\s*)?\\2\\b(?=\\h+(?:il|lo|la|un|una|l['’]))",
+            m -> m.group(1)+m.group(2),true),
+        new Rule("\\bqual['’]è\\b",m->caseLike(m.group(),"qual è"),false),
+        new Rule("\\b(un)\\h+pò\\b",m->m.group(1)+" po'",false),
+        new Rule("\\bdaccordo\\b",m->caseLike(m.group(),"d'accordo"),false)
+    );
+    public static final class Audit {
+        public final int grammarErrors,words; public final boolean available;
+        Audit(int e,int w,boolean a){grammarErrors=e;words=w;available=a;}
+    }
+    private static final class Scan {
+        final String text; final int errors;
+        Scan(String t,int e){text=t;errors=e;}
+    }
+    private static Scan scan(String text) {
+        String fixed=text;int errors=0;
+        for(Rule rule:RULES) {
+            Matcher m=rule.regex.matcher(fixed);StringBuffer out=new StringBuffer();
+            while(m.find()){
+                String replacement=rule.change.apply(m);
+                if(rule.grammar && !replacement.equals(m.group()))errors++;
+                m.appendReplacement(out,Matcher.quoteReplacement(replacement));
+            }
+            m.appendTail(out);fixed=out.toString();
+        }
+        return new Scan(fixed,errors);
+    }
+    public static Audit audit(String text) {
+        int words=0;if(text==null)return new Audit(0,0,false);
+        Matcher m=WORD.matcher(text);while(m.find())words++;
+        if(words==0 || ItalianPunctuation.protectedText(text))return new Audit(0,words,false);
+        return new Audit(scan(text).errors,words,true);
+    }
+    public static String repair(String text) {
+        if(text==null || text.isEmpty() || ItalianPunctuation.protectedText(text))return text;
+        String fixed=scan(text).text;
+        Matcher m=DATE.matcher(fixed);StringBuffer out=new StringBuffer();
+        while(m.find()){
+            String day=m.group(2), month=m.group(3), year=m.group(4);
+            int y=Integer.parseInt(year), d=Integer.parseInt(day), mo=Integer.parseInt(month);
+            if(year.length()==2)y+=2000;
+            boolean leap=y%4==0 && (y%100!=0 || y%400==0);
+            int[] days={31,leap?29:28,31,30,31,30,31,31,30,31,30,31};
+            if(y>0 && mo>=1 && mo<=12 && d>=1 && d<=days[mo-1])
+                m.appendReplacement(out,Matcher.quoteReplacement(m.group(1)+day+"/"+month+"/"+year));
+            else m.appendReplacement(out,Matcher.quoteReplacement(m.group()));
+        }
+        m.appendTail(out);return out.toString();
+    }
+    public static boolean faithful(String original,String candidate) {
+        if(original==null || candidate==null || ItalianPunctuation.echoesPrompt(original,candidate))return false;
+        // Exact old safeguard remains after canonicalizing only recognized rules.
+        return ItalianPunctuation.faithful(repair(original),repair(candidate));
+    }
+}

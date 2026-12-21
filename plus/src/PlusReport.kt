@@ -4,24 +4,33 @@ import org.json.JSONObject
 import java.util.Locale
 
 internal object PlusReport {
-    data class Column(val mode:String,val total:Int,val lexical:Int,val punctuation:Int,val casing:Int,val breaks:Int,val vote:String)
-    data class Report(val modes:List<String>,val columns:List<Column>,val count:Int,val words:Int,val excluded:Int,val voted:Int) {
+    data class Column(val mode:String,val total:Int,val lexical:Int,val punctuation:Int,val casing:Int,val breaks:Int,val vote:String,val grammarErrors:Int,val grammarWords:Int) {
+        val grammarRate get()=if(grammarWords>0) String.format(Locale.ITALY,"%.2f",100.0*grammarErrors/grammarWords) else "—"
+    }
+    data class Report(val modes:List<String>,val columns:List<Column>,val count:Int,val words:Int,val excluded:Int,val voted:Int,val grammarCount:Int,val voluntaryExcluded:Int) {
         val winners get()=columns.filter{it.total==columns.minOfOrNull{c->c.total}}.map{it.mode}
     }
     fun label(mode:String)=when(mode){"offline"->"Offline";"ibrida"->"Ibrido";else->"Online"}
     fun make(rows:List<JSONObject>,single:Boolean=false):Report {
-        val scored=rows.map{it to PlusLab.metrics(it)}
+        val scored=rows.filter{single || !it.optBoolean("labExcluded")}.map{it to PlusLab.metrics(it)}
         val triples=scored.filter{(_,v)->PlusLab.modes.all{v.has(it)}}
         val modes=if(single)PlusLab.modes.filter{m->scored.any{it.second.has(m)}} else if(triples.isNotEmpty())PlusLab.modes else PlusLab.modes.take(2)
         val sample=if(modes.isEmpty())emptyList() else scored.filter{(_,v)->modes.all{v.has(it)}}
+        // Judge grammar against the text itself, never against the reference.
+        val grammarSample=sample.filter{(_,v)->modes.all{m->
+            val g=v.getJSONObject(m)
+            g.optInt("grammarVersion")==1 && g.has("grammarErrors") && g.optInt("grammarWords")>0
+        }}
         val voted=sample.mapNotNull{it.first.optJSONObject("labRatings")}.filter{r->modes.all{r.optInt(it,-1) in 0..10}}
         fun sum(m:String,k:String)=sample.sumOf{it.second.getJSONObject(m).optInt(k)}
         val cols=if(sample.isEmpty())emptyList() else modes.map { m ->
             Column(m,sum(m,"edits"),sum(m,"lexical"),sum(m,"punctuation"),sum(m,"casing"),sum(m,"breaks"),
-                if(voted.isEmpty())"—" else String.format(Locale.ITALY,"%.1f",voted.map{it.getInt(m)}.average()))
+                if(voted.isEmpty())"—" else String.format(Locale.ITALY,"%.1f",voted.map{it.getInt(m)}.average()),
+                grammarSample.sumOf{it.second.getJSONObject(m).getInt("grammarErrors")},
+                grammarSample.sumOf{it.second.getJSONObject(m).getInt("grammarWords")})
         }
         return Report(modes,cols,sample.size,if(sample.isEmpty())0 else sum(modes.first(),"words"),
-            scored.count{it.second.length()>0 || it.first.has("labResults")}-sample.size,voted.size)
+            scored.count{it.second.length()>0 || it.first.has("labResults")}-sample.size,voted.size,grammarSample.size,rows.count{it.optBoolean("labExcluded")})
     }
     data class Cost(val hybrid:Double,val online:Double) {val total get()=hybrid+online}
     fun cost(rows:List<JSONObject>):Cost {
