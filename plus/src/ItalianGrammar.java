@@ -69,9 +69,9 @@ public final class ItalianGrammar {
         // Only a duplicated copula inside an unfinished relative clause: not rhetorical repeats.
         new Rule("(\\b(?:quell[oa]|ciò)\\h+che\\h+)(è|era)[.,…]\\s*(?:\\.\\s*)?\\2(?![\\p{L}\\p{M}\\p{N}])(?=\\h+(?:il|lo|la|un|una|l['’]))",
             m -> m.group(1)+m.group(2),true),
-        new Rule("\\bqual['’]è(?![\\p{L}\\p{M}\\p{N}])",m->caseLike(m.group(),"qual è"),false),
-        new Rule("\\b(un)\\h+pò(?![\\p{L}\\p{M}\\p{N}])",m->m.group(1)+" po'",false),
-        new Rule("\\bdaccordo\\b",m->caseLike(m.group(),"d'accordo"),false),
+        new Rule("\\bqual['’]è(?![\\p{L}\\p{M}\\p{N}])",m->caseLike(m.group(),"qual è"),true),
+        new Rule("\\b(un)\\h+pò(?![\\p{L}\\p{M}\\p{N}])",m->m.group(1)+" po'",true),
+        new Rule("\\bdaccordo\\b",m->caseLike(m.group(),"d'accordo"),true),
         // High-confidence missing prepositions with a restricted set of infinitives.
         new Rule("(\\b(?:spero|speriamo|speravo|speravamo|cerco|cerchiamo|cercavo|dimenticato|dimenticata|in grado|bisogno|intenzione|ho voglia|hai voglia|abbiamo voglia))\\h+(?=(?:non\\h+)?(?:riuscire|dormire|fare|andare|venire|parlare|capire|sapere|vedere|trovare|aiutare|mangiare|scrivere|leggere|arrivare|tornare|incontrare|poter|potere|essere|avere|finire|ripartire|continuare|lavorare|ricordare|ascoltare|studiare|risolvere|pagare|stare|vivere|restare)\\b)",
             m->m.group(1)+" di ",true),
@@ -97,6 +97,13 @@ public final class ItalianGrammar {
         new Rule("\\b(ce)\\h+(lo|la)\\h+(avevo|avevi|aveva|avevamo|avevate|avevano)\\b",
             m->m.group(1)+" l'"+m.group(3),true),
         new Rule("\\b(uno|una)\\h+(?:dei|delle)\\h+(cose)\\b",m->caseLike(m.group(1),"una")+" delle "+m.group(2),true),
+        // A common plural noun + explicit plural copula unambiguously requires a plural adjective.
+        new Rule("(\\b(?:le persone|le cose|le parole|le domande|le risposte|le frasi|le regole|le famiglie|le prove|i risultati|i ragazzi|i messaggi|i testi)\\h+(?:sono|erano|saranno)\\h+)(felice|triste|importante|difficile|facile|utile|inutile|divertente|interessante|sufficiente|insufficiente|evidente|necessario|corretto|sbagliato)\\b",
+            m->{String v=m.group(2);String lower=v.toLowerCase(Locale.ROOT);String last=lower.endsWith("o")?(m.group(1).toLowerCase(Locale.ROOT).startsWith("le ")?"e":"i"):"i";return m.group(1)+v.substring(0,v.length()-1)+last;},true),
+        new Rule("(\\b(?:la frase|la parola|la domanda|la risposta|la prova|la regola|la persona)\\h+(?:è|era|sarà)\\h+)(corretto|sbagliato|pronto|finito|completo|necessario)\\b",
+            m->m.group(1)+m.group(2).substring(0,m.group(2).length()-1)+"a",true),
+        new Rule("(\\b(?:il testo|il messaggio|il risultato|il discorso)\\h+(?:è|era|sarà)\\h+)(corretta|sbagliata|pronta|finita|completa|necessaria)\\b",
+            m->m.group(1)+m.group(2).substring(0,m.group(2).length()-1)+"o",true),
         new Rule("\\b(senzaltro)\\b",m->caseLike(m.group(),"senz'altro"),true)
     );
     public static final class Audit {
@@ -129,6 +136,7 @@ public final class ItalianGrammar {
         if(text==null||text.isEmpty())return out;
         String checked=text.replaceAll("«[^»]*»|“[^”]*”|\"[^\"]*\"|\u0060[^\u0060]*\u0060|https?://\\S+|www\\.\\S+|\\S+@\\S+"," ");
         for(Rule rule:RULES){
+            if(!rule.grammar)continue;
             Matcher m=rule.regex.matcher(checked);
             while(m.find()){
                 String before=m.group().trim(),after=rule.change.apply(m).trim();

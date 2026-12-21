@@ -107,7 +107,8 @@ internal object PlusLab {
             else -> FormattingMode.ORIGINAL
         }
         val commands=PlusFormatter.spokenBreaks(text,true,false)
-        val repaired=commands.split("\n").joinToString("\n"){ItalianGrammar.repair(it)}
+        val punctuated=if(r.optInt("labRevision",10)>=13)ItalianPunctuation.finish(commands,true) else commands
+        val repaired=punctuated.split("\n").joinToString("\n"){ItalianGrammar.repair(it)}
         return PlusFormatter.format(ItalianEditorial.repair(ItalianQuantities.repair(repaired)),mode,true,false,r.optInt("paragraphMaxSentences",2))
     }
     private fun reference(text:String,key:String,lab:JSONObject,r:JSONObject):String {
@@ -233,6 +234,8 @@ internal object PlusLab {
         r.optJSONObject("labResults")?.optString("ibrida")?.isNotBlank()==true && !r.optBoolean("skipVote") && !ratingsComplete(r)
     fun receipt(r:JSONObject):JSONObject {
         val out=JSONObject().put("id",r.getString("id")).put("timeMs",r.getLong("timeMs")).put("exported",true).put("labRevision",r.optInt("labRevision",10)).put("labExcluded",r.optBoolean("labExcluded"))
+        if(r.optLong("processingMs",-1)>=0)out.put("processingMs",r.getLong("processingMs"))
+        if(r.has("durationSec"))out.put("durationSec",r.optDouble("durationSec"))
         val metrics=metrics(r)
         if(metrics.length()>0)out.put("labScores",metrics)
         r.optJSONObject("labRatings")?.let{out.put("labRatings",JSONObject(it.toString()))}

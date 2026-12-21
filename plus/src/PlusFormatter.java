@@ -25,6 +25,32 @@ public final class PlusFormatter {
         + "in conclusione|infine|adesso (?:facciamo|faccio|vorrei|passiamo)|"
         + "ora (?:vorrei|passiamo)|a parte questo)(?:\\b|$)",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern STRONG_SHIFT = Pattern.compile(
+        "^(?:cambio (?:completamente |nuovamente )?argomento|cambiamo argomento|a proposito|passando ad altro|passiamo ad altro|un['’]altra cosa|per quanto riguarda|quanto a|in conclusione|a parte questo)(?:\\b|$)",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Set<String> COMMON_WORDS = new HashSet<>(Arrays.asList(
+        "questa","questo","quello","quella","questi","quelle","quindi","perché","allora","adesso","ancora","facciamo","voglio","vorrei","penso","credo","dobbiamo","abbiamo","avete","avere","essere","stiamo","stanno","anche","molto","proprio","tutto","tutte","tutti","delle","della","degli","dello","nella","nelle","quando","mentre","come","cosa","cose","quale","quanto","prima","dopo"));
+    private static final Pattern TOPIC_WORD = Pattern.compile("[\\p{L}\\p{M}]{5,}");
+    private static Set<String> topicWords(String text) {
+        Set<String> out=new HashSet<>();
+        Matcher m=TOPIC_WORD.matcher(text.toLowerCase(Locale.ROOT));
+        while(m.find()){
+            String w=m.group();
+            if(COMMON_WORDS.contains(w))continue;
+            // Group usual Italian final-vowel inflections without changing the displayed text.
+            if(w.length()>5 && "aeio".indexOf(w.charAt(w.length()-1))>=0)w=w.substring(0,w.length()-1);
+            out.add(w);
+        }
+        return out;
+    }
+    static boolean topicShift(String previous,String next) {
+        if(STRONG_SHIFT.matcher(next).find())return true;
+        if(!SHIFT.matcher(next).find())return false;
+        Set<String> a=topicWords(previous),b=topicWords(next);
+        if(a.size()<2||b.size()<2)return false;
+        for(String word:b)if(a.contains(word))return false;
+        return true;
+    }
     private static final Pattern PROTECTED_START = Pattern.compile(
         "^(?:https?://|www\\.|[^\\s]+@[^\\s]+\\.[^\\s]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern WORDS = Pattern.compile("\\s+");
@@ -77,7 +103,7 @@ public final class PlusFormatter {
                 for (String raw : sentences) {
                     String sentence = capitalize ? sentenceCase(raw) : raw;
                     int nextWords = wordCount(sentence);
-                    boolean newTopic = SHIFT.matcher(sentence).find();
+                    boolean newTopic = adaptive ? topicShift(paragraph.toString(),sentence) : SHIFT.matcher(sentence).find();
                     boolean question = nextWords <= 15 && endsWithQuestion(sentence);
                     boolean lengthBreak = adaptive ? (words >= 65 && words + nextWords > 90) : (count >= target || (count >= 2 && words + nextWords > 45));
                     if (paragraph.length() > 0 && (newTopic || lengthBreak || question)) {

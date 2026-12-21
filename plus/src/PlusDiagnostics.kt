@@ -21,7 +21,7 @@ import kotlinx.coroutines.delay
 /** One opt-in take, in RAM only. No credentials, host field contents, persistent log, or audio. */
 internal object PlusDiagnostics {
     data class Sample(val raw: String, val vocab: String, val candidate: String?,
-        val status: String, val result: String, val delivery: String, val profile: String, val paragraphMaxSentences:Int=2)
+        val status: String, val result: String, val delivery: String, val profile: String, val paragraphMaxSentences:Int=2,val processingMs:Long=-1L)
     var sample by mutableStateOf<Sample?>(null)
         private set
     var armed by mutableStateOf(false)

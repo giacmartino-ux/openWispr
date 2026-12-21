@@ -184,6 +184,12 @@ public final class FormatterCheck {
         test("Elenco di cibi: parliamo di:\n1 kg di riso\n2 kg di pasta\n8 kg di burro.\nPoi parto.",PlusFormatter.format(ItalianEditorial.repair(ItalianQuantities.repair(ItalianGrammar.repair("Elenco di cibi: parliamo di un chilo di riso, due kg di pasta, otto kg di burro. Poi parto."))),FormattingMode.PARAGRAPHS,true,false,2));
         test("Sono al mare. Oggi il sole splende. L'acqua è calda. Domani torno qui.",PlusFormatter.format("Sono al mare. Oggi il sole splende. L'acqua è calda. Domani torno qui.",FormattingMode.PARAGRAPHS,true,false,0));
         test("Sono al mare. Oggi il sole splende.\nA proposito, devo chiamare Luca.",PlusFormatter.format("Sono al mare. Oggi il sole splende. A proposito, devo chiamare Luca.",FormattingMode.PARAGRAPHS,true,false,0));
+        test("Le persone sono felici. La frase è corretta. Il testo è corretto.",ItalianGrammar.repair("Le persone sono felice. La frase è corretto. Il testo è corretta."));
+        test("true",String.valueOf(ItalianGrammar.faithful("Le persone sono felice.","Le persone sono felici.")));
+        test("false",String.valueOf(ItalianGrammar.faithful("La persona non è felice.","La persona è felice.")));
+        test("Elenco: pane, pasta, frutta.",PlusFormatter.spokenBreaks("Elenco due punti pane, pasta, frutta.",true,false));
+        test("Il programma funziona bene. Stiamo testando il programma. Ora facciamo un test del programma.",PlusFormatter.format("Il programma funziona bene. Stiamo testando il programma. Ora facciamo un test del programma.",FormattingMode.PARAGRAPHS,true,false,0));
+        test("Stiamo testando il programma. Il motore è veloce.\nOra vorrei parlare della gita in montagna.",PlusFormatter.format("Stiamo testando il programma. Il motore è veloce. Ora vorrei parlare della gita in montagna.",FormattingMode.PARAGRAPHS,true,false,0));
         System.out.println("OK: " + count + " formatter tests");
     }
 }

@@ -21,14 +21,14 @@ internal fun Settings.plusFormat(text: String, code: Boolean, explicit: Boolean,
 
 internal fun Settings.italianPrompt(tone: String, examples: String) = buildString {
     append(ItalianPunctuation.PROMPT)
-    if (useItalianGrammar(false)) append(" Correggi errori grammaticali e ortografici certi: congiuntivi, concordanze, articoli, apostrofi, preposizioni richieste dal verbo, parole chiaramente mal scritte e frasi spezzate. Ricostruisci l’intero periodo: non spezzare subordinate, preposizioni o verbo e complemento. Trasforma date complete e quantità degli acquisti in cifre; per elenchi espliciti usa una voce per riga. Non parafrasare. Conserva nomi, negazioni, tempi logici e valori numerici.")
+    if (useItalianGrammar(false)) append(" Correggi ortografia, vocali finali palesemente errate, articoli, accordi, congiuntivi e reggenze. Ricostruisci i periodi spezzati. Usa cifre per quantità esplicite; interpreta i comandi vocali. Non inventare o cambiare informazioni.")
     else append(" Conserva esattamente ogni parola.")
     when (polishLevel) {
-        PolishLevel.FULL -> append(" Controlla l’intero periodo, distingui cause e domande, preserva le subordinate e separa le frasi autonome.")
-        PolishLevel.MEDIUM -> append(" Ricomponi solo le frasi spezzate con sicurezza.")
+        PolishLevel.FULL -> append(" Rendi scorrevole la sintassi dello scritto, anche ricomponendo la frase, senza cambiare senso.")
+        PolishLevel.MEDIUM -> append(" Correggi gli errori certi e unisci le frasi spezzate.")
         else -> append(" Intervieni il minimo necessario.")
     }
-    if (formattingMode == FormattingMode.PARAGRAPHS && paragraphMaxSentences == 0) append(" Separa i paragrafi solo a un cambio effettivo di argomento; mantieni insieme le frasi sullo stesso tema, senza contare le frasi.")
+    if (formattingMode == FormattingMode.PARAGRAPHS && paragraphMaxSentences == 0) append(" Un paragrafo per argomento, non dopo un numero fisso di frasi. Mantieni insieme i periodi collegati; va a capo se cambia il tema.")
     if (tone.isNotBlank()) append("\nStile richiesto: ").append(tone)
     if (examples.isNotEmpty()) append("\n").append(examples)
 }

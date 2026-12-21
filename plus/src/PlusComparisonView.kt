@@ -157,3 +157,8 @@ import org.json.JSONObject
         }
     }
 }
+
+@Composable internal fun ProcessingTime(row:JSONObject) {
+    val ms=row.optLong("processingMs",-1)
+    if(ms>=0) Text("Risposta dopo la registrazione: "+String.format(java.util.Locale.ITALY,"%.2f",ms/1000.0)+" s",style=MaterialTheme.typography.bodySmall)
+}

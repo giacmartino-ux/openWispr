@@ -447,7 +447,13 @@ try:
     private var diagnosticStatus = ""
     private var diagnosticProfile = ""
     private var diagnosticParagraphMax = 2
+    private var diagnosticStartedNanos = 0L
+    private var diagnosticProcessingMs = -1L
     private var dictatedCommands = false''')
+    replace(review, '            error = null; notice = null; output = ""; finalText = ""\n            recId?.let { PendingAudio.claim(it) }',
+        '            diagnosticStartedNanos = System.nanoTime(); diagnosticProcessingMs = -1L\n            error = null; notice = null; output = ""; finalText = ""\n            recId?.let { PendingAudio.claim(it) }')
+    replace(review, '            finalText = text; editText = text; countdown = 1f; editing = false',
+        '            if (diagnosticStartedNanos > 0L) diagnosticProcessingMs = (System.nanoTime() - diagnosticStartedNanos) / 1_000_000L\n            finalText = text; editText = text; countdown = 1f; editing = false')
     replace(review, '                    val guardHindi = isTransliteratingModel(s)',
         '''                    diagnosticMode = PlusArchive.start(this@RewriteActivity)
                     diagnosticAudio = if (diagnosticMode == 2) samples else null
@@ -468,7 +474,7 @@ try:
         '''        if (!enqueued) setClipboard(result)
         if (diagnosticTicket >= 0) {
             val capture = PlusDiagnostics.Sample(diagnosticRaw, diagnosticVocab, diagnosticModel,
-                diagnosticStatus, result, if (enqueued) PlusDiagnostics.PENDING else "Copiato negli appunti", diagnosticProfile, diagnosticParagraphMax)
+                diagnosticStatus, result, if (enqueued) PlusDiagnostics.PENDING else "Copiato negli appunti", diagnosticProfile, diagnosticParagraphMax, diagnosticProcessingMs)
             if (diagnosticMode > 0 && PlusArchive.mode(this) > 0)
                 PlusArchive.save(this, capture, diagnosticAudio, dictationCategory.key)
             diagnosticAudio = null
@@ -476,7 +482,7 @@ try:
                 diagnosticStatus, result, diagnosticProfile,
                 if (enqueued) PlusDiagnostics.PENDING else "Copiato negli appunti")
             diagnosticTicket = -1L
-            diagnosticRaw = ""; diagnosticVocab = ""; diagnosticModel = null
+            diagnosticRaw = ""; diagnosticVocab = ""; diagnosticModel = null; diagnosticStartedNanos = 0L; diagnosticProcessingMs = -1L
         }''')
     service = java / "OpenWisprAccessibilityService.kt"
     replace(service, '                setClipboard(t)\n                // Say what happened.',

@@ -12,7 +12,7 @@ public final class ItalianPunctuation {
         + "Conserva ripetizioni intenzionali, nomi, numeri e negazioni. Segui la sintassi anche se c'è una pausa: "
         + "tieni uniti soggetto e verbo, verbo e complemento, nome e specificazione. "
         + "Usa ? nelle domande dirette, anche brevi o consecutive, non in quelle indirette o nelle spiegazioni con perché. "
-        + "Separa con virgole le voci di un elenco semplice, isola vocativi e incisi. "
+        + "Isola vocativi e incisi. Per elenchi espliciti, una voce per riga. "
         + "Mantieni le frasi interrotte. Non inventare risposte, parole o titoli.";
     static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static Pattern p(String regex) { return Pattern.compile(regex, FLAGS); }

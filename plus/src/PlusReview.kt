@@ -167,6 +167,7 @@ import java.util.Date
             TextButton(onClick={comparisonId=null}){Text("Torna ai risultati")}
             key(id) {
                 Text(DateFormat.getDateTimeInstance().format(Date(r.optLong("timeMs"))))
+                ProcessingTime(r)
                 val file=PlusArchive.audio(c,id)
                 if(file.isFile) ReviewAudio(file.path,r.optInt("audioPosition")) { pos ->
                     PlusArchive.submit { if(PlusArchive.audio(c,id).exists()) PlusArchive.progress(c,id,pos) }
@@ -264,6 +265,7 @@ import java.util.Date
     val already=PlusArchive.reviewed(entry)
     Text((if(already) "Già corretta · revisione volontaria · " else "Da revisionare · ")+DateFormat.getDateTimeInstance().format(Date(id.substringBefore('-').toLong())))
     key(id) {
+        ProcessingTime(entry)
         val file=PlusArchive.audio(c,id)
         val positions=remember { mutableStateOf(entry.optInt("audioPosition")) }
         if(file.exists()) ReviewAudio(file.path,positions.value) { pos ->

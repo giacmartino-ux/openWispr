@@ -42,6 +42,8 @@ internal object PlusArchiveImport {
         }
         if(row.optString("labReferenceSource") in listOf("audio","testo"))out.put("labReferenceSource",row.getString("labReferenceSource"))
         if(row.has("paragraphMaxSentences"))out.put("paragraphMaxSentences",row.optInt("paragraphMaxSentences",2).let{if(it==0)0 else it.coerceIn(2,4)})
+        if(row.optLong("processingMs",-1) in 0L..86400000L)out.put("processingMs",row.getLong("processingMs"))
+        if(row.optDouble("durationSec",-1.0) in 0.0..86400.0)out.put("durationSec",row.getDouble("durationSec"))
         row.optJSONObject("labGrammarAudit")?.let{audit->runCatching{PlusGrammarAudit.clean(audit,PlusGrammarAudit.candidates(out))}.getOrNull()?.let{out.put("labGrammarAudit",it)}}
         row.optJSONObject("labRatings")?.let { values ->
             val copy=JSONObject()

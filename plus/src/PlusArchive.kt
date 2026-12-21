@@ -81,6 +81,7 @@ internal object PlusArchive {
             .put("result",s.result).put("delivery",s.delivery).put("profile",s.profile)
             .put("rules",PlusRules.current(c).version).put("labRevision",13).put("paragraphMaxSentences",s.paragraphMaxSentences)
         if(pcm!=null) obj.put("durationSec",pcm.size/16000.0)
+        if(s.processingMs>=0)obj.put("processingMs",s.processingMs)
         if(week(app)) obj.put("labWeek",true)
         submit {
             if(mode(app)==0) return@submit
