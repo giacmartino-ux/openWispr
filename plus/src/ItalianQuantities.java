@@ -48,6 +48,15 @@ final class ItalianQuantities {
             out.append(text,tail,start.end()).append(label?"\n":":\n");
             for(int i=0;i<items.size();i++){if(i>0)out.append('\n');out.append(items.get(i));}
             tail=end;
+            // Keep the text following the list on its own line, rather than appending
+            // an independent sentence to the last purchase.
+            if(end<text.length() && ".!?".indexOf(text.charAt(end))>=0){
+                int after=end+1;
+                while(after<text.length() && Character.isWhitespace(text.charAt(after)))after++;
+                if(after<text.length() && after>end+1){
+                    out.append(text.charAt(end)).append('\n');tail=after;
+                }
+            }
         }
         return out.append(text.substring(tail)).toString().replaceAll("(?m)\\h+:(?=\\n)",":").replaceAll("(?m):\\h+\\n",":\n");
     }

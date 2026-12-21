@@ -162,7 +162,7 @@ public final class FormatterCheck {
         test("Sono nato il 09/06/1963.",ItalianGrammar.repair("Sono nato il nove giugno millenovecentosessantatré."));
         test("Ci vediamo il 21/12/2026.",ItalianGrammar.repair("Ci vediamo il 21 dicembre 2026."));
         test("Il 31 febbraio 2026.",ItalianGrammar.repair("Il 31 febbraio 2026."));
-        test("Appunti:\n1 kg di zucchero\n2 kg di pasta\n6 kg di pane\n8 kg di burro. Poi parto.",ItalianQuantities.repair("Appunti: un chilo di zucchero, due kg di pasta, 6 kg di pane, 8 kg di burro. Poi parto."));
+        test("Appunti:\n1 kg di zucchero\n2 kg di pasta\n6 kg di pane\n8 kg di burro.\nPoi parto.",ItalianQuantities.repair("Appunti: un chilo di zucchero, due kg di pasta, 6 kg di pane, 8 kg di burro. Poi parto."));
         test("Lista:\n100 cotolette\n2 kg di pasta.",ItalianQuantities.repair("Lista: cento cotolette, due chili di pasta."));
         test("Lista:\n1 kg di zucchero\n2 kg di pasta\n6 kg di pane.",ItalianQuantities.repair("Lista: un chilo di zucchero, due kg di pasta e sei kg di pane."));
         test("Ho segnato nove punti.",ItalianQuantities.repair("Ho segnato nove punti."));
