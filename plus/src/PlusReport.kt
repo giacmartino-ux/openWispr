@@ -21,7 +21,7 @@ internal object PlusReport {
             val g=v.getJSONObject(m)
             g.optInt("grammarVersion")==version && g.has("grammarErrors") && g.optInt("grammarWords")>0
         }}
-        val grammarVersion=listOf(3,2,1).firstOrNull{grammarRows(it).isNotEmpty()}?:0
+        val grammarVersion=listOf(4,3,2,1).firstOrNull{grammarRows(it).isNotEmpty()}?:0
         val grammarSample=if(grammarVersion==0)emptyList() else grammarRows(grammarVersion)
         val voted=sample.mapNotNull{it.first.optJSONObject("labRatings")}.filter{r->modes.all{r.optInt(it,-1) in 0..10}}
         fun sum(m:String,k:String)=sample.sumOf{it.second.getJSONObject(m).optInt(k)}

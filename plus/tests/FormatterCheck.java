@@ -170,6 +170,20 @@ public final class FormatterCheck {
         test("Scrivi questi appunti: un chilo di zucchero, due kg di pasta.",PlusFormatter.spokenBreaks("Scrivi questi appunti, due punti. un chilo di zucchero, due kg di pasta.",true,false));
         test("true",String.valueOf(ItalianGrammar.faithful("Appunti: un chilo di zucchero, due kg di pasta.","Appunti:\n1 kg di zucchero\n2 kg di pasta.")));
         test("false",String.valueOf(ItalianGrammar.faithful("Appunti: un chilo di zucchero, due kg di pasta.","Appunti:\n2 kg di zucchero\n2 kg di pasta.")));
+        test("Mannaggia a me. ChatGPT. Il giro poveri.",ItalianGrammar.repair("Mannaggia me. Chat cpt. Il giro. Poveri."));
+        test("3",String.valueOf(ItalianGrammar.findings("Mannaggia me. Chat cpt. Il giro. Poveri.").size()));
+        test("0",String.valueOf(ItalianGrammar.findings("Mannaggia a me. ChatGPT. Il giro poveri.").size()));
+        test("Lista:\npane\npasta\nfrutta\nverdura\ncarne\nlatte.\nRicordati di comprare.",ItalianEditorial.repair("Lista: pane, pasta, frutta, verdura. Carne e latte, ricordati di comprare."));
+        test("Per «il giro poveri».",ItalianEditorial.repair("Per, tra virgolette, il giro. poveri."));
+        test("Ho detto «ciao».",ItalianEditorial.repair("Ho detto apri virgolette ciao chiudi virgolette."));
+        test("Il punto interrogativo è un segno.",ItalianEditorial.repair("Il punto interrogativo è un segno."));
+        test("Parliamo di: pane, pasta, frutta.",PlusFormatter.spokenBreaks("Parliamo di, due punti, pane, pasta, frutta.",true,false));
+        test("Il segno due punti è utile.",PlusFormatter.spokenBreaks("Il segno due punti è utile.",true,false));
+        test("Lista:\n1 kg di riso\n2 kg di pasta\n8 kg di burro.\nPoi parto.",PlusFormatter.format(ItalianEditorial.repair(ItalianQuantities.repair(ItalianGrammar.repair("Lista: un chilo di riso, due kg di pasta, otto kg di burro. Poi parto."))),FormattingMode.PARAGRAPHS,true,false,2));
+        test("Elenco di cibi: parliamo di:\nPane\nPasta\nFrutta\nVerdura\nCarne\nLatte.\nRicordati di comprare.",PlusFormatter.format(ItalianEditorial.repair(ItalianQuantities.repair(ItalianGrammar.repair(ItalianPunctuation.finish("Elenco di cibi: parliamo di pane, pasta, frutta, verdura. Carne e latte, ricordati di comprare.",false)))),FormattingMode.PARAGRAPHS,true,false,2));
+        test("Elenco di cibi: parliamo di:\n1 kg di riso\n2 kg di pasta\n8 kg di burro.\nPoi parto.",PlusFormatter.format(ItalianEditorial.repair(ItalianQuantities.repair(ItalianGrammar.repair("Elenco di cibi: parliamo di un chilo di riso, due kg di pasta, otto kg di burro. Poi parto."))),FormattingMode.PARAGRAPHS,true,false,2));
+        test("Sono al mare. Oggi il sole splende. L'acqua è calda. Domani torno qui.",PlusFormatter.format("Sono al mare. Oggi il sole splende. L'acqua è calda. Domani torno qui.",FormattingMode.PARAGRAPHS,true,false,0));
+        test("Sono al mare. Oggi il sole splende.\nA proposito, devo chiamare Luca.",PlusFormatter.format("Sono al mare. Oggi il sole splende. A proposito, devo chiamare Luca.",FormattingMode.PARAGRAPHS,true,false,0));
         System.out.println("OK: " + count + " formatter tests");
     }
 }

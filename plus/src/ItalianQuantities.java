@@ -6,7 +6,7 @@ final class ItalianQuantities {
     private static final String N="(?:[\\p{L}\\p{M}]+|\\d+(?:[,.]\\d+)?)";
     private static final String UNIT="(?:kg|g|chili?|chilo|chilogramm[oi]|gramm[oi]|l|litri?|litro|pacch[io]|confezion[ei]|bottigli[ae]|scatol[ae]|mazz[oi]|sacchett[oi]|pezzi?)";
     private static final String PRODUCT="(?:cotolette?|pane|panini|uova|mele|pere|banane|arance|limoni|patate|pomodori|carote|cipolle|formaggi|biscotti|piatti|posate|bicchieri|tovaglioli|pasti|porzioni|teglie|vassoi|confezioni|bottiglie|scatole|pacchi|sacchetti|persone|biglietti|quaderni|penne)";
-    private static final Pattern INTRO=Pattern.compile("(?iu)\\b(?:appunti|elenco|lista della spesa|lista|ingredienti|prodotti|seguenti|spesa|ordine|cose da comprare)\\h*:\\h*");
+    private static final Pattern INTRO=Pattern.compile("(?iu)\\b(?:appunti|elenco(?:\\h+di\\h+(?:cibi|alimenti|prodotti|cose|ingredienti|materiali|oggetti))?|lista della spesa|lista|ingredienti|prodotti|seguenti|spesa|ordine|cose da comprare)\\h*:\\h*(?:(?:parliamo di|ecco|mi servono)\\h*:?\\h*)?");
     private static final Pattern BUY=Pattern.compile("(?iu)\\b(?:devo comprare|dobbiamo comprare|mi servono|ci servono|occorrono|compra|prendi|devo prendere|dobbiamo prendere)\\h+");
     private static final Pattern ITEM=Pattern.compile("(?iu)("+N+")\\h+((?:"+UNIT+"\\h+(?:di|d['’])\\h*[\\p{L}\\p{M}’'-]+(?:\\h+(?!e\\h+(?:[\\p{L}\\p{M}]+|\\d+)\\h)[\\p{L}\\p{M}’'-]+){0,3})|(?:"+PRODUCT+"(?:\\h+di\\h+[\\p{L}\\p{M}’'-]+)?))");
     private static final Pattern STOP=Pattern.compile("(?iu)\\b(?:poi|dopo|ora|oggi|domani|perché|sono|è|sarà|voglio|devo|questo|questa|quindi|grazie|non)\\b");
@@ -45,7 +45,9 @@ final class ItalianQuantities {
                 pos=end+1;while(pos<text.length() && Character.isWhitespace(text.charAt(pos)))pos++;
             }
             if(items.size()<2 || (end<text.length() && (",;".indexOf(text.charAt(end))>=0 || text.substring(end).matches("(?isu)^\\h+e\\h+.*"))))continue;
-            out.append(text,tail,start.end()).append(label?"\n":":\n");
+            out.append(text,tail,start.end());
+            if(label && !text.substring(start.start(),start.end()).trim().endsWith(":"))out.append(":");
+            out.append(label?"\n":":\n");
             for(int i=0;i<items.size();i++){if(i>0)out.append('\n');out.append(items.get(i));}
             tail=end;
             // Keep the text following the list on its own line, rather than appending

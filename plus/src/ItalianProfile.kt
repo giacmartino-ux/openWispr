@@ -13,7 +13,7 @@ internal fun Settings.plusFormat(text: String, code: Boolean, explicit: Boolean,
         val repaired = if (useItalianGrammar(code)) {
             if (explicit) punctuated.split("\n").joinToString("\n"){ ItalianGrammar.repair(it) } else ItalianGrammar.repair(punctuated)
         } else punctuated
-        val listed = if (italianPrecision) ItalianQuantities.repair(repaired) else repaired
+        val listed = if (italianPrecision) ItalianEditorial.repair(ItalianQuantities.repair(repaired)) else repaired
         rules?.transform(listed) ?: listed
     } else text
     return PlusFormatter.format(result, formattingMode, autoCapitalize, code, paragraphMaxSentences)
@@ -28,6 +28,7 @@ internal fun Settings.italianPrompt(tone: String, examples: String) = buildStrin
         PolishLevel.MEDIUM -> append(" Ricomponi solo le frasi spezzate con sicurezza.")
         else -> append(" Intervieni il minimo necessario.")
     }
+    if (formattingMode == FormattingMode.PARAGRAPHS && paragraphMaxSentences == 0) append(" Separa i paragrafi solo a un cambio effettivo di argomento; mantieni insieme le frasi sullo stesso tema, senza contare le frasi.")
     if (tone.isNotBlank()) append("\nStile richiesto: ").append(tone)
     if (examples.isNotEmpty()) append("\n").append(examples)
 }

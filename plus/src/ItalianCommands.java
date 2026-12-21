@@ -42,8 +42,8 @@ final class ItalianCommands {
             String chunk = text.substring(last, m.start());
             boolean chained = previousCommand && STRUCTURE.matcher(chunk).matches();
             if (left > 0 && !standalone && left == m.start() && !chained) continue;
-            if (!chained && MENTION.matcher(chunk).find()) continue;
-            if (colon && !chained && !text.substring(Math.max(last,m.start()-120),m.start()).trim().matches("(?is).*\\b(?:appunti|elenco|lista|ingredienti|seguenti|spesa|testo|messaggio|ordine|nota|scrivi)[\\h,.;:]*$")  ) continue;
+            if (!chained && !colon && MENTION.matcher(chunk).find()) continue;
+            if (colon && !chained && !text.substring(Math.max(last,m.start()-120),m.start()).trim().matches("(?is).*\\b(?:appunti|elenco|lista|ingredienti|seguenti|spesa|testo|messaggio|ordine|nota|scrivi|parliamo\\h+di|mi\\h+servono|ci\\h+servono|cose\\h+da\\h+comprare)[\\h,.;:]*$")  ) continue;
             if (!end && !nextCommand && !chained) continue;
             if (!standalone && !chained && !(sign || token.startsWith("vai ") ||
                     token.equals("nuova riga") || token.equals("nuovo paragrafo") ||

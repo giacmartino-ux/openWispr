@@ -59,6 +59,7 @@ public final class PlusFormatter {
     public static String format(String input, FormattingMode mode, boolean capitalize, boolean codeContext, int maxSentences) {
         if (input == null || input.trim().isEmpty() || mode == null || mode == FormattingMode.ORIGINAL || codeContext)
             return input;
+        boolean adaptive = maxSentences == 0;
         int target = Math.max(2, Math.min(4, maxSentences));
         boolean trailingBreak = input.endsWith("\n") || input.endsWith("\r");
         boolean leadingBreak = input.startsWith("\n") || input.startsWith("\r");
@@ -78,7 +79,7 @@ public final class PlusFormatter {
                     int nextWords = wordCount(sentence);
                     boolean newTopic = SHIFT.matcher(sentence).find();
                     boolean question = nextWords <= 15 && endsWithQuestion(sentence);
-                    boolean lengthBreak = count >= target || (count >= 2 && words + nextWords > 45);
+                    boolean lengthBreak = adaptive ? (words >= 65 && words + nextWords > 90) : (count >= target || (count >= 2 && words + nextWords > 45));
                     if (paragraph.length() > 0 && (newTopic || lengthBreak || question)) {
                         lines.add(paragraph.toString());
                         paragraph.setLength(0); count = 0; words = 0;
@@ -175,3 +176,4 @@ public final class PlusFormatter {
         return s;
     }
 }
+

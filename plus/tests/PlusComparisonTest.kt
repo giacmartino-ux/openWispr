@@ -60,7 +60,7 @@ class PlusComparisonTest {
         assertTrue(PlusLab.eligibleDraft(row))
         assertFalse(PlusLab.draftPending(row,true))
         val before=PlusReport.make(listOf(row))
-        assertEquals(3,before.grammarVersion)
+        assertEquals(4,before.grammarVersion)
         assertEquals(1,before.columns.first().grammarErrors)
         val candidates=PlusGrammarAudit.candidates(row)
         row.put("corrected","Spero che funziona.")
@@ -72,5 +72,13 @@ class PlusComparisonTest {
         assertTrue(runCatching{PlusGrammarAudit.clean(invalid,candidates)}.isFailure)
         row.put("labUsage",JSONObject().put("referenceSeconds",60).put("auditInput",1000))
         assertEquals(0.0046,PlusReport.cost(listOf(row)).assistance,0.0000001)
+    }
+    @Test fun emptyCloudAuditCannotHideKnownGrammarErrors() {
+        val variants=mapOf("offline" to "Mannaggia me. Chat cpt. Il giro. Poveri.", "ibrida" to "Mannaggia a me. ChatGPT.")
+        val cloud=JSONObject("""{"offline":[],"ibrida":[]}""")
+        val merged=PlusGrammarAudit.clean(cloud,variants)
+        assertEquals(3,merged.getJSONArray("offline").length())
+        assertEquals(0,merged.getJSONArray("ibrida").length())
+        assertEquals(3,PlusGrammarAudit.clean(merged,variants).getJSONArray("offline").length())
     }
 }

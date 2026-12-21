@@ -122,7 +122,7 @@ try:
     replace(settings, '    val parakeetHotwordsExperimental: Boolean = false,',
         '''    val parakeetHotwordsExperimental: Boolean = false,
     val sttProfiles: Map<String, SttProfile> = emptyMap(),
-    val paragraphMaxSentences: Int = 3,
+    val paragraphMaxSentences: Int = 0,
     val spokenBreakCommands: Boolean = true,''')
     replace(settings, 'import androidx.datastore.preferences.core.stringPreferencesKey',
         'import androidx.datastore.preferences.core.stringPreferencesKey\nimport androidx.datastore.preferences.core.intPreferencesKey')
@@ -146,7 +146,7 @@ try:
             sttLanguage = DictationLanguage.normalize(p[Keys.STT_LANGUAGE] ?: defaults.sttLanguage),''',
         '''            sttProvider = activeProvider, sttEndpoint = active.endpoint, sttKey = active.key,
             sttModel = active.model, sttLanguage = language, sttProfiles = profiles,
-            paragraphMaxSentences = (p[Keys.PARAGRAPH_MAX] ?: defaults.paragraphMaxSentences).coerceIn(2, 4),
+            paragraphMaxSentences = (p[Keys.PARAGRAPH_MAX] ?: defaults.paragraphMaxSentences).let { if (it == 0) 0 else it.coerceIn(2, 4) },
             spokenBreakCommands = p[Keys.SPOKEN_BREAKS] ?: defaults.spokenBreakCommands,''')
     replace(settings, '''            p[Keys.STT_PROVIDER] = s.sttProvider
             p[Keys.STT_ENDPOINT] = s.sttEndpoint
@@ -159,7 +159,7 @@ try:
             p[Keys.STT_KEY] = active.key
             p[Keys.STT_MODEL] = active.model
             p[Keys.STT_PROFILES] = SttProfiles.encode(profiles)
-            p[Keys.PARAGRAPH_MAX] = s.paragraphMaxSentences.coerceIn(2, 4)
+            p[Keys.PARAGRAPH_MAX] = s.paragraphMaxSentences.let { if (it == 0) 0 else it.coerceIn(2, 4) }
             p[Keys.SPOKEN_BREAKS] = s.spokenBreakCommands''')
     replace(settings, '''        get() = sttModel.trim().ifEmpty {
             Defaults.STT_PROVIDERS[sttProvider]?.defaultModel.orEmpty()
@@ -177,7 +177,7 @@ try:
     replace(ui, '    var sttModel by remember { mutableStateOf("") }',
         '''    var sttModel by remember { mutableStateOf("") }
     var sttProfiles by remember { mutableStateOf<Map<String, SttProfile>>(emptyMap()) }
-    var paragraphMaxSentences by remember { mutableStateOf(3) }
+    var paragraphMaxSentences by remember { mutableStateOf(0) }
     var spokenBreakCommands by remember { mutableStateOf(true) }''')
     replace(ui, '        sttProvider = s.sttProvider; sttEndpoint = s.sttEndpoint; sttKey = s.sttKey; sttModel = s.sttModel',
         '''        sttProvider = s.sttProvider; sttEndpoint = s.sttEndpoint; sttKey = s.sttKey; sttModel = s.sttModel
@@ -247,10 +247,11 @@ try:
         '''                                Text(formattingMode.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (formattingMode == FormattingMode.PARAGRAPHS) {
                                     Spacer(Modifier.height(10.dp))
-                                    Label("Frasi per paragrafo (massimo)")
-                                    Segment(options = listOf("2" to "2", "3" to "3", "4" to "4"),
+                                    Label("Organizzazione dei paragrafi")
+                                    Segment(options = listOf("0" to "Auto", "2" to "2", "3" to "3", "4" to "4"),
                                         selected = paragraphMaxSentences.toString(),
                                         onSelect = { paragraphMaxSentences = it.toInt(); persist() })
+                                    Text(if (paragraphMaxSentences == 0) "A capo ai cambi di tema riconoscibili, senza un numero fisso di frasi." else "Numero massimo di frasi per paragrafo.", style = MaterialTheme.typography.bodySmall)
                                 }
                                 if (formattingMode != FormattingMode.ORIGINAL) {
                                     Spacer(Modifier.height(10.dp))

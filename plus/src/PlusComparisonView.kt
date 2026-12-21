@@ -67,7 +67,7 @@ import org.json.JSONObject
                 Line("Parole valutate",r.columns.map{if(it.grammarWords>0)it.grammarWords.toString() else "—"})
             }
         }
-        Text("Grammatica: "+r.grammarCount+" brani comuni · "+(if(r.grammarVersion==3) "verifica ChatGPT indipendente" else "controllo grammaticale locale")+". Meno criticità è meglio; zero non certifica un testo perfetto. — = non valutato.",style=MaterialTheme.typography.bodySmall)
+        Text("Grammatica: "+r.grammarCount+" brani comuni · "+(if(r.grammarVersion==4) "verifica IA e regole locali" else if(r.grammarVersion==3) "verifica ChatGPT indipendente" else "controllo grammaticale locale")+". Meno criticità è meglio; zero non certifica un testo perfetto. — = non valutato.",style=MaterialTheme.typography.bodySmall)
         if(r.voted>0) Text("Voti su ${r.voted} brani comuni, separati dal risultato oggettivo.",style=MaterialTheme.typography.bodySmall)
         if(r.excluded>0) Text("${r.excluded} altri brani fuori dal confronto comune (incompleti o troppo lunghi).",style=MaterialTheme.typography.bodySmall)
         if("online" !in r.modes)Text("Online non disponibile nel confronto comune.",style=MaterialTheme.typography.bodySmall)

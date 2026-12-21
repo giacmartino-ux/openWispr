@@ -48,6 +48,9 @@ public final class ItalianGrammar {
             m.group(1)+caseLike(m.group(2),dictionary.get(m.group(2).toLowerCase(Locale.ROOT))),true);
     }
     private static final List<Rule> RULES = Arrays.asList(
+        new Rule("\\bmannaggia\\h+(me|te|lui|lei|noi|voi|loro)\\b",m->m.group().replaceFirst("(?iu)\\h+"," a "),true),
+        new Rule("\\bchat\\h+cpt\\b",m->"ChatGPT",true),
+        new Rule("\\b(giro)[.]\\s+(poveri)\\b",m->m.group(1)+" "+m.group(2).toLowerCase(Locale.ROOT),true),
         mapped("(\\b"+TRIGGER+"\\h+che\\h+(?:lui|lei|egli|ella)\\h+(?:non\\h+)?)",SINGULAR),
         mapped("(\\b"+TRIGGER+"\\h+che\\h+io\\h+(?:non\\h+)?)",FIRST),
         mapped("(\\b"+TRIGGER+"\\h+che\\h+tu\\h+(?:non\\h+)?)",SECOND),
@@ -116,6 +119,29 @@ public final class ItalianGrammar {
             m.appendTail(out);fixed=out.toString();
         }
         return new Scan(fixed,errors);
+    }
+    public static final class Finding {
+        public final String original,correction,reason;
+        Finding(String original,String correction,String reason){this.original=original;this.correction=correction;this.reason=reason;}
+    }
+    public static List<Finding> findings(String text) {
+        List<Finding> out=new ArrayList<>();
+        if(text==null||text.isEmpty())return out;
+        String checked=text.replaceAll("«[^»]*»|“[^”]*”|\"[^\"]*\"|\u0060[^\u0060]*\u0060|https?://\\S+|www\\.\\S+|\\S+@\\S+"," ");
+        for(Rule rule:RULES){
+            Matcher m=rule.regex.matcher(checked);
+            while(m.find()){
+                String before=m.group().trim(),after=rule.change.apply(m).trim();
+                if(before.isEmpty()||before.equals(after)||!text.contains(before))continue;
+                if(out.stream().anyMatch(f->f.original.equals(before)))continue;
+                String reason=before.toLowerCase(Locale.ROOT).startsWith("mannaggia")?"Preposizione a mancante":
+                    before.toLowerCase(Locale.ROOT).matches("chat\\s+cpt")?"Grafia di ChatGPT":
+                    before.toLowerCase(Locale.ROOT).startsWith("giro.")?"Punto all’interno di un’espressione":
+                    "Correzione grammaticale o ortografica verificata dalle regole italiane";
+                out.add(new Finding(before,after,reason));
+            }
+        }
+        return out;
     }
     public static Audit audit(String text) {
         if(text==null)return new Audit(0,0,false);

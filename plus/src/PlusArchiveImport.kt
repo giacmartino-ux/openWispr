@@ -31,7 +31,7 @@ internal object PlusArchiveImport {
         if(row.optBoolean("learned")) out.put("learned",true)
         if(row.has("corrected") || row.optBoolean("reviewed")) out.put("reviewed",true)
         for(k in listOf("labIntent","labExcluded","skipVote","restoredComparison")) if(row.has(k))out.put(k,row.optBoolean(k))
-        out.put("labRevision",row.optInt("labRevision",10).coerceIn(1,12))
+        out.put("labRevision",row.optInt("labRevision",10).coerceIn(1,13))
         if(row.optString("reviewLearningId")==id)out.put("reviewLearningId",id)
         row.optJSONObject("labResults")?.let { values ->
             val copy=JSONObject()
@@ -41,7 +41,7 @@ internal object PlusArchiveImport {
             if(copy.length()>0)out.put("labResults",copy)
         }
         if(row.optString("labReferenceSource") in listOf("audio","testo"))out.put("labReferenceSource",row.getString("labReferenceSource"))
-        if(row.has("paragraphMaxSentences"))out.put("paragraphMaxSentences",row.optInt("paragraphMaxSentences",2).coerceIn(2,4))
+        if(row.has("paragraphMaxSentences"))out.put("paragraphMaxSentences",row.optInt("paragraphMaxSentences",2).let{if(it==0)0 else it.coerceIn(2,4)})
         row.optJSONObject("labGrammarAudit")?.let{audit->runCatching{PlusGrammarAudit.clean(audit,PlusGrammarAudit.candidates(out))}.getOrNull()?.let{out.put("labGrammarAudit",it)}}
         row.optJSONObject("labRatings")?.let { values ->
             val copy=JSONObject()
