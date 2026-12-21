@@ -1,0 +1,365 @@
+@SettingsActivity
+Voice & language|Voce e lingua
+Text cleanup|Correzione del testo
+Bubble|Bolla
+Privacy & data|Privacy e dati
+Help & feedback|Aiuto e feedback
+Permission needed to show the bubble|Serve il permesso per mostrare la bolla
+Download failed|Scaricamento non riuscito
+Deleted ${target.label} — ${mb}MB freed|Eliminato ${target.label} · liberati ${mb} MB
+Deleted ${target.label}|Eliminato ${target.label}
+Turn off for banking & payments|Disattiva per banca e pagamenti
+Off for banking · turn dictation back on|Riattiva la dettatura
+Update available|Aggiornamento disponibile
+A newer version is on Play. Tap to install it.|Una nuova versione è disponibile su Play.
+Version $version · open source|Versione $version · codice aperto
+Uses Parakeet multilingual|Usa Parakeet multilingual
+Uses Whisper — Parakeet has no ${DictationLanguage.label(sttLanguage)}|Usa Whisper: Parakeet non supporta ${PlusUiText.language(DictationLanguage.label(sttLanguage))}
+Engine|Motore
+On-device|Sul dispositivo
+Custom|Personalizzato
+Models download once, then run fully offline.|Scarica i modelli una sola volta: poi funzionano senza Internet.
+API key (optional)|Chiave API (facoltativa)
+API key|Chiave API
+Transcription endpoint URL|URL della trascrizione
+Model id|Identificativo modello
+Auto-stop on pause|Arresto automatico alla pausa
+End recording when you stop talking|Termina la registrazione quando smetti di parlare
+Review before inserting|Controlla prima di inserire
+Show the text and wait, instead of typing it straight into the field|Mostra il testo e attendi prima di inserirlo
+Vocab-biased decoding (experimental)|Riconoscimento guidato dal dizionario (sperimentale)
+Tries harder to hit your personal dictionary during transcription, not just after. |Usa il dizionario personale anche durante la trascrizione. 
+Uses a decode mode with a known upstream bug that occasionally returns blank or |Può occasionalmente produrre un testo vuoto o 
+wrong text. Leave off unless you're testing it.|errato. Lascialo disattivato salvo durante le prove.
+Smart cleanup|Correzione automatica
+Fillers, punctuation, numbers, backtracking · on-device, instant|Intercalari, punteggiatura, numeri e ripensamenti · sul dispositivo
+Capitalize sentences|Maiuscola a inizio frase
+Off keeps the recognizer's own casing — mostly lowercase, with names and places capitalized|Se disattivata, mantiene le maiuscole del riconoscitore.
+AI polish|Correzione con IA
+An optional model refines the cleaned text.|Un modello facoltativo rifinisce il testo.
+Polish always keeps your words and meaning. It falls back to the clean text if it strays.|La correzione cerca di preservare parole e significato. Se altera troppo il testo, usa quello precedente.
+Advanced polish model|Modello di correzione avanzato
+Polish model|Modello di correzione
+Creativity|Creatività
+Anti-AI phrasing|Evita lo stile artificiale
+Use a cloud model instead|Usa un modello online
+Endpoint URL|URL del server
+Show bubble|Mostra la bolla
+The floating tap-to-talk button|Pulsante mobile per dettare
+Only on text fields|Solo nei campi di testo
+Needs auto-insert. The bubble stays visible until you turn it back on.|Richiede l'inserimento automatico. La bolla resta visibile finché non lo riattivi.
+Appear only when you can type|Appare solo quando puoi scrivere
+Size|Dimensione
+How big the bubble is|Grandezza della bolla
+Opacity|Opacità
+How solid it looks at rest · stays fully visible while recording|Trasparenza a riposo · completamente visibile durante la registrazione
+Keep history|Conserva la cronologia
+Keep audio|Conserva l'audio
+Recordings stay on this device so a dictation that fails can be run |Le registrazioni sono conservate sul dispositivo per riprovare una dettatura 
+again. Never uploaded.|non riuscita. Il laboratorio può inviare l'audio a Groq se lo autorizzi.
+7 days|7 giorni
+30 days|30 giorni
+90 days|90 giorni
+Forever|Sempre
+Clear all data|Cancella tutti i dati
+On-device history cleared|Cronologia locale cancellata
+If it stops working|Se smette di funzionare
+Auto-start helper|Assistenza avvio automatico
+Stop Samsung, Xiaomi, OnePlus or Oppo killing it|Evita la chiusura dell'app in background
+Replay onboarding|Ripeti la configurazione
+Walk through setup again|Rivedi la configurazione iniziale
+Get in touch|Contatti
+Send feedback|Invia un commento
+Email us. Ideas, bugs, anything.|Invia idee e segnalazioni per email
+No email app found. Write to ${Feedback.EMAIL}|Nessuna app email trovata. Scrivi a ${Feedback.EMAIL}
+Report a problem|Segnala un problema
+Open an issue on GitHub|Apri una segnalazione su GitHub
+Couldn't open a browser.|Impossibile aprire il browser.
+Rate OpenWispr|Valuta OpenWispr
+Leave a review on Google Play|Lascia una recensione su Google Play
+Couldn't open Google Play.|Impossibile aprire Google Play.
+Dictation language|Lingua della dettatura
+The language you speak while dictating|La lingua in cui parli
+Speech is transcribed in this language, never translated. Cleanup rules |La voce viene trascritta in questa lingua senza traduzione. Le regole di correzione 
+(capitalization, filler words, number formatting) are English-only and |dipendono dalla lingua e 
+are skipped for other languages.|dalle impostazioni della dettatura.
+Selected|Selezionato
+Done|Fatto
+Delete ${target.label}?|Eliminare ${target.label}?
+Delete|Elimina
+Keep|Mantieni
+${ParakeetModelManager.ENGLISH.sizeLabel} · most accurate, English only|${ParakeetModelManager.ENGLISH.sizeLabel} · solo inglese
+${ParakeetModelManager.MULTILINGUAL.sizeLabel} · 25 European languages|${ParakeetModelManager.MULTILINGUAL.sizeLabel} · 25 lingue europee
+Settings|Impostazioni
+Back to settings|Indietro alle impostazioni
+Dictation is working|Dettatura attiva
+Dictation needs a hand|Dettatura da configurare
+Microphone · Bubble · Auto-insert all on|Microfono · Bolla · Inserimento attivi
+Tap whatever is greyed out below|Tocca le autorizzazioni mancanti
+Mic|Microfono
+Auto-insert|Inserimento
+Recommended|Consigliato
+Active|Attivo
+Delete $name|Elimina $name
+Use|Usa
+Get|Scarica
+Switch to on-device to keep everything private.|Passa al dispositivo per mantenere tutto in locale.
+@HomeActivity
+See all|Vedi tutte
+Recent|Recenti
+Show fewer|Mostra meno
+Unfinished|Da completare
+See all ${d.unfinished.size}|Vedi tutte (${d.unfinished.size})
+This didn't finish transcribing. The audio is still on this device.|Trascrizione non completata. L'audio è sul dispositivo.
+These didn't finish transcribing. The audio is still on this device.|Trascrizioni non completate. Gli audio sono sul dispositivo.
+Recording deleted|Registrazione eliminata
+Copied to clipboard|Copiato negli appunti
+Saved & learned|Salvato e appreso
+Dictation deleted|Dettatura eliminata
+Correction saved|Correzione salvata
+${valid.size} corrections saved|${valid.size} correzioni salvate
+Words|Parole
+Saved|Risparmiato
+Streak|Continuità
+${entry.words} words|${entry.words} parole
+Edit|Modifica
+Copy|Copia
+Teach|Insegna
+Delete|Elimina
+Dictation|Dettatura
+${durationLabel(rec.durationSec)} · ${clockTime(rec.timestamp)} · audio saved|${durationLabel(rec.durationSec)} · ${clockTime(rec.timestamp)} · audio salvato
+Retry|Riprova
+Before|Prima
+After|Dopo
+When I say X, write Y|Quando dico X, scrivi Y
+Teach corrections|Insegna correzioni
+Teach a correction|Insegna una correzione
+When I say|Quando dico
+Write|Scrivi
+Remove|Rimuovi
++ Add another|+ Aggiungi un'altra
+Save|Salva
+Cancel|Annulla
+Edit full text|Modifica tutto il testo
+Tap a word to fix it|Tocca una parola per correggerla
+Fix “$original”|Correggi “$original”
+Fix words|Correggi parole
+History is off|Cronologia disattivata
+Nothing is saved to disk. Tap to turn it on in Settings.|Non viene salvato nulla. Tocca per attivarla nelle impostazioni.
+No history yet|Nessuna dettatura
+Your dictations will appear here.|Qui appariranno le tue dettature.
+Today|Oggi
+Yesterday|Ieri
+@AppBottomBar
+Home|Home
+Talk|Detta
+Settings|Impostazioni
+@AppToneActivity
+Tone by app|Tono per app
+How dictation is polished in each kind of app, used only when “Polish with LLM” is on. |Personalizza la correzione per tipo di applicazione. Funziona quando la correzione IA è attiva. 
+Leave blank for no tone change.|Lascia vuoto per non modificare il tono.
+Saved|Salvato
+Save|Salva
+@VocabActivity
+Personal dictionary|Dizionario personale
+Names and terms the recognizer gets wrong. We snap near-misses back to the |Nomi e termini che il riconoscitore sbaglia. Correggiamo le parole simili 
+correct spelling after you speak, fully on-device. Add known mishearings as |dopo la dettatura, sul dispositivo. Aggiungi gli errori ricorrenti come 
+aliases (comma-separated) for the tricky ones.|alias, separati da virgole.
+Word, or phrase to expand|Parola o abbreviazione
+Aliases (optional, comma-separated)|Alias (facoltativi, separati da virgole)
+Expands to (optional snippet, e.g. an email)|Espansione (facoltativa, per esempio un'email)
+Import from contacts|Importa dai contatti
+No words yet.|Nessuna parola.
+Delete|Elimina
+@StyleMemoryActivity
+Style memory|Memoria dello stile
+OpenWispr fine-tune data ($count samples)|Esempi di stile OpenWispr ($count)
+Export style memory|Esporta memoria dello stile
+Accepted dictations OpenWispr keeps on-device to learn your style. The ones you |Dettature salvate sul dispositivo per apprendere il tuo stile. Quelle che hai 
+corrected ($edited) teach the model how you like text cleaned, and can be exported |corretto ($edited) forniscono esempi di correzione ed è possibile esportarle 
+to train a better model later. Nothing here leaves your phone unless you export it.|per migliorare il modello. Se usi la correzione online, gli esempi possono essere inviati al fornitore.
+No corrections to export yet|Nessuna correzione da esportare
+Exported $n corrected samples|Esportati $n esempi corretti
+Export|Esporta
+Style memory cleared|Memoria dello stile cancellata
+Clear all|Cancella tutto
+Nothing yet. Your accepted dictations will appear here.|Non ci sono ancora dettature salvate.
+CORRECTED · |CORRETTA · 
+KEPT · |CONSERVATA · 
+@ContactsImportActivity
+Import from contacts|Importa dai contatti
+Names are split into individual words so company/role labels don't get added |I nomi sono divisi in parole per evitare di importare aziende e ruoli 
+as one entry. Uncheck anything you don't want.|come una sola voce. Deseleziona ciò che non vuoi.
+Contacts permission denied. Enable it in system settings to import.|Accesso ai contatti negato. Attivalo nelle impostazioni di Android.
+Reading contacts…|Lettura contatti…
+No new names found.|Nessun nuovo nome.
+Select all|Seleziona tutto
+Clear|Deseleziona
+Added $selectedCount to dictionary|Aggiunti $selectedCount al dizionario
+Add $selectedCount to dictionary|Aggiungi $selectedCount al dizionario
+@FixDictationActivity
+Fix a word|Correggi una parola
+No recent dictation to fix.|Nessuna dettatura recente.
+Close|Chiudi
+Tap the word the recognizer got wrong, then type the correct spelling. |Tocca la parola sbagliata, poi scrivila correttamente. 
+We'll remember it for next time.|Verrà ricordata per la prossima volta.
+Done|Fatto
+Correct \"$wrong\"|Correggi \"$wrong\"
+Correct spelling|Ortografia corretta
+Learned: $wrong → $fixed|Appreso: $wrong → $fixed
+Save|Salva
+Cancel|Annulla
+@BubbleService
+Floating bubble|Bolla di dettatura
+Tap to dictate · hold to talk, release to send|Tocca per dettare · tieni premuto, rilascia per inviare
+@AccessibilityConsent
+Turn on auto-insert|Attiva l'inserimento automatico
+OpenWispr uses Android's Accessibility service for one job: typing your dictated |OpenWispr usa il servizio di accessibilità Android per inserire i testi dettati 
+and rewritten text into the field you're focused on.|nel campo che stai usando.
+What it accesses|A cosa accede
+The text field you're currently focused in, so it can place your text there.|Il campo di testo attivo, per potervi inserire il testo.
+How it's used|Come viene utilizzato
+Only to insert your text. Nothing is collected, stored, logged, or sent off your phone.|Per inserire il testo. La dettatura e il laboratorio seguono le tue impostazioni di privacy.
+You stay in control|Sei tu a decidere
+Turn it off anytime in Android Settings → Accessibility, or skip it and paste manually.|Disattivalo in Impostazioni Android → Accessibilità, oppure incolla manualmente.
+I understand, open settings|Ho capito, apri impostazioni
+Not now|Non ora
+@OnboardingActivity
+works anywhere|funziona ovunque
+WhatsApp · Gmail · Slack · Notes · anywhere you type|WhatsApp · Gmail · Slack · Note · ovunque scrivi
+Speech model|Modello vocale
+Polish model|Modello di correzione
+Back|Indietro
+Skip|Salta
+$label arriving · ${(pct * 100).toInt()}% · keep going|$label in arrivo · ${(pct * 100).toInt()}%
+Talk anywhere.\nKeep everything.|Detta ovunque.\nConserva i tuoi testi.
+OpenWispr turns your voice into clean, finished text, right on your phone. Setup takes a minute.|OpenWispr trasforma la voce in un testo pulito sul tuo telefono. La configurazione è semplice.
+Get started|Inizia
+100% on-device · open source|Funziona offline · codice aperto
+Your voice never leaves this phone|La tua voce può restare sul telefono
+Other dictation apps send your voice to a server. OpenWispr doesn't, so it sets itself up here. Takes about a minute.|Con i modelli locali OpenWispr non deve inviare l'audio a un server. Scarica i modelli per iniziare.
+Setting up|Configurazione
+Download failed|Scaricamento non riuscito
+Works offline · no account · nothing uploaded|Modalità locale · nessun account necessario
+Try again|Riprova
+Continue|Continua
+Continue while it sets up|Continua durante la configurazione
+Let OpenWispr hear you|Consenti l'accesso al microfono
+This is the one thing it genuinely can't work without. Your audio is turned into text by the model you just downloaded. Never saved to a file, never uploaded.|Il microfono è necessario per dettare. L'audio viene trascritto dal modello scaricato. Cronologia e invii dipendono dalle tue impostazioni.
+Microphone allowed|Microfono autorizzato
+Microphone is blocked|Microfono bloccato
+Android won't ask again. Open App info → Permissions → Microphone and switch it on.|Apri Informazioni app → Autorizzazioni → Microfono e attivalo.
+Open settings|Apri impostazioni
+Allow microphone|Consenti microfono
+Set up later|Configura più tardi
+Auto-insert is on|Inserimento automatico attivo
+Your text will drop straight into whatever you're typing in.|Il testo verrà inserito nel campo in cui stai scrivendo.
+No problem, clipboard it is|Puoi usare gli appunti
+Without auto-insert, OpenWispr copies your finished text so you can paste it yourself. You can enable auto-insert anytime in Settings.|Senza inserimento automatico, OpenWispr copia il testo negli appunti. Puoi attivare l'inserimento nelle impostazioni.
+Let it type for you|Consenti l'inserimento del testo
+It only inserts your text. It never reads your screen.|Il servizio di accessibilità permette di inserire il testo nel campo attivo.
+Downloaded app|App scaricata
+Find this switch and turn it on.|Trova questo interruttore e attivalo.
+Android will ask you to confirm. That's normal.|Android ti chiederà conferma.
+Open Accessibility settings|Apri Accessibilità
+I've already turned it on|L'ho già attivato
+Skip, I'll paste manually|Salta, incollerò a mano
+Show the tap-to-talk bubble|Mostra la bolla per dettare
+Appears when there's a text field to type into, and goes away when you're done.|Appare quando selezioni un campo di testo e scompare quando hai finito.
+Allow|Consenti
+Try it once|Fai una prova
+Tap the circle and read this aloud, mistakes and all. The filler and the mid-sentence correction are the point.|Tocca il cerchio e leggi ad alta voce, anche gli errori e le esitazioni.
+Speech model ${(dlPct * 100).toInt()}% · almost there|Modello vocale ${(dlPct * 100).toInt()}%
+Needs the microphone · go back a step|Serve il microfono · torna indietro
+Tap to talk|Tocca per dettare
+That was all on your phone.|La prova è stata elaborata sul telefono.
+No account, no upload, no server. Here's what you just said:|Ecco il risultato di questa prova:
+You said|Hai detto
+CLEANED UP|CORRETTO
+OpenWispr wrote|OpenWispr ha scritto
+Nice, that worked|Perfetto, funziona
+Skip for now|Salta per ora
+You're all set.|Tutto pronto.
+Tap the bubble to talk, or hold it and release for a quick line. Everything stays on your phone.|Tocca la bolla per parlare oppure tienila premuta e rilasciala. Scegli tu se usare modelli locali o online.
+Microphone|Microfono
+Later|Più tardi
+Downloading|Scaricamento
+Clipboard|Appunti
+On|Attivo
+Auto-insert|Inserimento
+Teach it your words|Insegna le tue parole
+Names, jargon, contacts, tone per app. All learned on-device.|Nomi, termini, contatti e tono per app. Apprendimento sul dispositivo.
+$personalCount set up|$personalCount configurati
+Set up|Configura
+Every permission here can be changed later in Settings.|Puoi modificare ogni autorizzazione nelle impostazioni.
+Start using OpenWispr|Inizia a usare OpenWispr
+Replay onboarding|Ripeti la configurazione
+@RewriteActivity
+Rewrite|Riscrivi
+Copy|Copia
+Accept|Accetta
+Dictation|Dettatura
+Dictation corrections|Correzioni della dettatura
+Tap to fix a mis-heard name after dictation.|Tocca per correggere un nome dopo la dettatura.
+Dictated ✓|Dettatura completata
+Got a name wrong? Tap to fix.|Un nome sbagliato? Tocca per correggere.
+No connection. Check your network, or switch to on-device in Settings.|Nessuna connessione. Controlla la rete o passa alla modalità locale.
+That took too long. Try again.|L'operazione ha impiegato troppo tempo. Riprova.
+Check your API key in Settings.|Controlla la chiave API nelle impostazioni.
+Microphone permission denied.|Autorizzazione microfono negata.
+Nothing to insert. Try again.|Nessun testo da inserire. Riprova.
+Couldn't polish. Using the cleaned text.|Correzione non riuscita. Uso il testo pulito.
+Polish changed too much. Using the cleaned text.|La correzione ha modificato troppo il testo. Uso quello pulito.
+Empty transcript. Try again.|Trascrizione vuota. Riprova.
+That recording is no longer on this device.|La registrazione non è più sul dispositivo.
+Didn't catch any audio. Tap and speak a little longer.|Nessun audio rilevato. Tocca e parla più a lungo.
+Couldn't save the recording. Free up some storage and try again.|Impossibile salvare la registrazione. Libera spazio e riprova.
+Keep history|Conserva cronologia
+Record again|Registra di nuovo
+Couldn't start the mic.|Impossibile avviare il microfono.
+On-device model not downloaded. Open Settings → Voice → Download model.|Modello locale mancante. Apri Impostazioni → Dettatura → Voce e lingua.
+No speech-to-text key set. Open OpenWispr settings.|Chiave API vocale mancante. Apri le impostazioni.
+Discard|Scarta
+Finishing setup|Configurazione in corso
+Listening|In ascolto
+Transcribing|Trascrizione
+Polishing|Correzione
+Ready|Pronto
+Your speech model is still downloading (${(parakeetDlPct * 100).toInt()}%). I'll start listening the moment it's ready.|Modello vocale in scaricamento (${(parakeetDlPct * 100).toInt()}%). L'ascolto inizierà appena è pronto.
+Your speech model is still downloading. I'll start listening the moment it's ready.|Modello vocale in scaricamento. L'ascolto inizierà appena è pronto.
+Cancel|Annulla
+I'll stop when you pause|Mi fermerò quando fai una pausa
+Keep holding and speak. Release to send.|Tieni premuto e parla. Rilascia per inviare.
+Speak now. I'll stop when you pause.|Parla ora. Mi fermerò alla pausa.
+Speak now. Tap Done when you're finished.|Parla ora. Tocca Fatto quando hai terminato.
+  Done|  Fatto
+  Discard|  Scarta
+  Insert|  Inserisci
+  Edit|  Modifica
+Your recording is saved on this device. Nothing was lost. |La registrazione è salvata sul dispositivo. 
+Retry runs it again on ${alt.second}.|Riprova con ${alt.second}.
+Your recording is saved on this device. Nothing was lost.|La registrazione è salvata sul dispositivo.
+  Retry|  Riprova
+  Record again|  Registra di nuovo
+  Try again|  Riprova
+On-device model not downloaded. Open OpenWispr → Save settings.|Modello locale mancante. Scaricalo in Impostazioni.
+No API key set. Open OpenWispr to configure it.|Chiave API mancante. Configurala nelle impostazioni.
+Nothing to transform. Copy some text first.|Nessun testo da riscrivere. Prima copia un testo.
+Reading clipboard…|Lettura appunti…
+Working|Elaborazione
+  Redo|  Ripeti
+@DictationController
+Microphone permission denied.|Autorizzazione microfono negata.
+Couldn't start the mic.|Impossibile avviare il microfono.
+Didn't catch any audio. Tap and speak a little longer.|Nessun audio rilevato. Tocca e parla più a lungo.
+Couldn't save the recording. Free up some storage and try again.|Impossibile salvare la registrazione. Libera spazio e riprova.
+That recording is no longer on this device.|La registrazione non è più sul dispositivo.
+Empty transcript. Try again.|Trascrizione vuota. Riprova.
+Couldn't polish. Using the cleaned text.|Correzione non riuscita. Uso il testo pulito.
+Polish changed too much. Using the cleaned text.|La correzione ha modificato troppo il testo. Uso quello pulito.
+Nothing to insert. Try again.|Nessun testo da inserire. Riprova.
+No speech-to-text key set. Open OpenWispr settings.|Chiave API vocale mancante. Apri le impostazioni.
+On-device model not downloaded. Open Settings → Voice → Download model.|Modello locale mancante. Apri Impostazioni → Dettatura → Voce e lingua.
+No connection. Check your network, or switch to on-device in Settings.|Nessuna connessione. Controlla la rete o passa alla modalità locale.
+That took too long. Try again.|L'operazione ha impiegato troppo tempo. Riprova.
+Check your API key in Settings.|Controlla la chiave API nelle impostazioni.

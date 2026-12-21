@@ -16,7 +16,7 @@ import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 
-@Composable internal fun PlusReview() {
+@Composable internal fun PlusReview(scroll:androidx.compose.foundation.ScrollState) {
     val c=LocalContext.current
     val scope=rememberCoroutineScope()
     val tick=PlusArchive.refresh.value
@@ -31,6 +31,8 @@ import java.util.Date
     var rows by remember { mutableStateOf(emptyList<Pair<String,JSONObject>>()) }
     var config by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(0) }
+    var comparisonId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(tab,comparisonId,reopen) { scroll.scrollTo(0) }
     LaunchedEffect(tick) {
         rows=withContext(Dispatchers.IO) {
             PlusArchive.ids(c).mapNotNull { id -> runCatching { id to PlusArchive.read(c,id) }.getOrNull() }
@@ -90,12 +92,12 @@ import java.util.Date
     val ready=exportRows.filter{(id,r)->!PlusLab.pending(c,id,r) && (!PlusArchive.audioAllowed(r) || PlusArchive.audio(c,id).isFile)}
     TabRow(selectedTabIndex=tab) {
         listOf("Revisione","Risultati","Archivio").forEachIndexed { index,label ->
-            Tab(selected=tab==index,onClick={tab=index;reopen=null},text={Text(label)})
+            Tab(selected=tab==index,onClick={tab=index;reopen=null;comparisonId=null},text={Text(label)})
         }
     }
     val active=PlusArchive.week(c)
     Text(if(active) "Laboratorio attivo fino al "+DateFormat.getDateTimeInstance().format(Date(PlusArchive.weekEnd(c))) else "Laboratorio in pausa")
-    Text("${pendingRows.size} da correggere · ${unrated.size} con voto facoltativo · ${ready.size} pronti per ZIP")
+    Text("${pendingRows.size} da correggere · ${unfinished} confronti in attesa · ${ready.size} pronti per ZIP")
     if(tab==2) {
     TextButton(onClick={config=!config}) { Text((if(config) "Chiudi impostazioni" else "Impostazioni archivio")+
         " · "+listOf("Disattivato","Solo testo","Testo e audio").getOrElse(mode){"Disattivato"}) }
@@ -133,7 +135,50 @@ import java.util.Date
             Text(notice,modifier=Modifier.padding(12.dp),color=if(success) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onErrorContainer)
         }
     }
-    if(tab==1) { LabPanel(c,rows); return }
+    if(tab==1) {
+        val chosen=rows.firstOrNull{it.first==comparisonId}
+        if(chosen==null) {
+            LabPanel(c,rows)
+            Text("Singole prove",style=MaterialTheme.typography.titleLarge)
+            for((id,r) in rows.filter{PlusArchive.reviewed(it.second)}) key(id) {
+                val archived=PlusArchive.exported(r)
+                OutlinedButton(onClick={comparisonId=id},modifier=Modifier.fillMaxWidth()) {
+                    Text(DateFormat.getDateTimeInstance().format(Date(r.optLong("timeMs"))) +
+                        if(archived) " · già esportata" else " · "+r.optString("corrected").take(65))
+                }
+            }
+        } else {
+            val (id,r)=chosen
+            TextButton(onClick={comparisonId=null}){Text("Torna ai risultati")}
+            key(id) {
+                Text(DateFormat.getDateTimeInstance().format(Date(r.optLong("timeMs"))))
+                val file=PlusArchive.audio(c,id)
+                if(file.isFile) ReviewAudio(file.path,r.optInt("audioPosition")) { pos ->
+                    PlusArchive.submit { if(PlusArchive.audio(c,id).exists()) PlusArchive.progress(c,id,pos) }
+                }
+                if(PlusArchive.exported(r)) {
+                    ReportTable(listOf(r),true)
+                    Text("Testi e audio già rimossi dopo l’esportazione verificata. I numeri e i voti restano.")
+                } else if(PlusLab.eligible(r) && !PlusLab.pending(c,id,r)) {
+                    LabRating(r,busy) { votes ->
+                        busy=true
+                        PlusArchive.submit {
+                            val saved=runCatching{PlusArchive.rate(c,id,votes);PlusArchive.read(c,id)}.getOrNull()
+                            scope.launch {
+                                busy=false;success=saved!=null
+                                notice=if(saved!=null)"Voti salvati" else "Voti non salvati"
+                                if(saved!=null)rows=rows.map{if(it.first==id) id to saved else it}
+                            }
+                        }
+                    }
+                } else {
+                    ReportTable(listOf(r),true)
+                    SynopticComparison(r)
+                }
+            }
+        }
+        return
+    }
     if(PlusLab.running.value) {
         Text(PlusLab.message.value)
         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -279,24 +324,19 @@ import java.util.Date
     var offline by rememberSaveable { mutableStateOf(stored?.optInt("offline",-1)?:-1) }
     var hybrid by rememberSaveable { mutableStateOf(stored?.optInt("ibrida",-1)?:-1) }
     var online by rememberSaveable { mutableStateOf(stored?.optInt("online",-1)?:-1) }
-    Text("Il tuo testo corretto · riferimento 10/10",style=MaterialTheme.typography.titleMedium)
-    Text(row.optString("corrected"))
-    HorizontalDivider()
-    Text("Offline · testo prodotto sul telefono",style=MaterialTheme.typography.titleMedium)
-    Text(row.optString("result"))
-    VoteChoice(offline,busy){offline=it}
-    if("ibrida" in modes) {
-        HorizontalDivider()
-        Text("Ibrido · riconoscimento locale, correzione OpenAI",style=MaterialTheme.typography.titleMedium)
-        Text(row.optJSONObject("labResults")?.optString("ibrida").orEmpty())
-        VoteChoice(hybrid,busy){hybrid=it}
+    ReportTable(listOf(row),true)
+    SynopticComparison(row)
+    Text("Il tuo voto (facoltativo)",style=MaterialTheme.typography.titleMedium)
+    for(mode in modes) {
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(PlusReport.label(mode),modifier=Modifier.weight(1f))
+            when(mode) {
+                "offline"->VoteChoice(offline,busy){offline=it}
+                "ibrida"->VoteChoice(hybrid,busy){hybrid=it}
+                else->VoteChoice(online,busy){online=it}
+            }
+        }
     }
-    if("online" in modes) {
-        HorizontalDivider()
-        Text("Online · audio riconosciuto da Groq, correzione OpenAI",style=MaterialTheme.typography.titleMedium)
-        Text(row.optJSONObject("labResults")?.optString("online").orEmpty())
-        VoteChoice(online,busy){online=it}
-    } else Text("Online non disponibile per questa prova: confronto soltanto testuale.")
     TextButton(enabled=!busy,onClick={onSave(emptyMap())}) { Text("Continua senza votare") }
     val votes=mapOf("offline" to offline,"ibrida" to hybrid,"online" to online).filterKeys{it in modes}
     Button(enabled=!busy && votes.isNotEmpty() && votes.values.all{it in 0..10},onClick={onSave(votes)},modifier=Modifier.fillMaxWidth()) {Text("Salva voti")}
@@ -315,7 +355,7 @@ import java.util.Date
     var player by remember(path){mutableStateOf<MediaPlayer?>(null)}
     var playing by remember(path){mutableStateOf(false)}
     var duration by remember(path){mutableStateOf(0)}
-    var position by remember(path){mutableStateOf(initial)}
+    var position by rememberSaveable(path){mutableStateOf(initial)}
     var seeking by remember{mutableStateOf(false)}
     var failed by remember{mutableStateOf(false)}
     val store by rememberUpdatedState(onPosition)
@@ -324,7 +364,7 @@ import java.util.Date
         runCatching {
             p.setDataSource(path); p.prepare()
             duration=p.duration
-            position=initial.coerceIn(0,duration)
+            position=position.coerceIn(0,duration)
             p.seekTo(position)
             p.setOnCompletionListener { playing=false; position=duration; store(position) }
             player=p

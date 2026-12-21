@@ -40,20 +40,6 @@ internal object PlusArchive {
             }
         }
     }
-    internal fun resetFiles(review:File,pending:File,feed:File) {
-        check(review.deleteRecursively())
-        check(pending.deleteRecursively())
-        check(!feed.exists() || feed.delete())
-    }
-    /** One-time fresh start requested for Plus 9. Never touches settings, models or learned corrections. */
-    @Synchronized fun resetOnce(c:Context) {
-        if(settings(c).getBoolean("freshLab9",false)) return
-        resetFiles(dir(c),File(c.filesDir,"pending_audio"),File(c.filesDir,"dictation_history.jsonl"))
-        val hist=c.getSharedPreferences("dictation_history",0)
-        check(hist.edit().clear().putBoolean("keep",true).commit())
-        last=null
-        check(settings(c).edit().putLong("labUntil",System.currentTimeMillis()+604800000L).putBoolean("freshLab9",true).commit())
-    }
     fun clear(c:Context) {
         configure(c,0)
         val app=c.applicationContext

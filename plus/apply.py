@@ -424,7 +424,7 @@ try:
         '    <application\n        android:name=".PlusApplication"\n        android:allowBackup=')
     replace(manifest, '        <activity\n            android:name=".PlusBackupActivity"',
         '''        <activity android:name=".PlusDiagnosticsActivity" android:exported="false"
-            android:label="Diagnostica dettatura" />
+            android:label="Laboratorio dettatura" />
         <activity
             android:name=".PlusBackupActivity"''')
     replace(review, '            val s = repo.get(); settings = s', """            val s = repo.get()
@@ -675,6 +675,8 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(''')
     bubble = java / "BubbleView.kt"
     replace(bubble, 'val alpha = if (!dimmed) 255 else if (dark) 204 else 184', 'val alpha = 255')
     replace(bubble, 'fillPaint.color = surface()\n        shadow(9f, 4f, if (dark) 0xA6000000.toInt() else 0x4D5A4232)\n        roundRect(canvas, content, fillPaint)\n        fillPaint.clearShadowLayer()\n        edgePaint.color = edge()\n        edgePaint.strokeWidth = dp(1f)\n        scratch.set(content)\n        scratch.inset(dp(0.5f), dp(0.5f))\n        roundRect(canvas, scratch, edgePaint)\n        drawMark(canvas, markColor())', 'fillPaint.color = 0xFFFFAD76.toInt()\n        fillPaint.clearShadowLayer()\n        roundRect(canvas, content, fillPaint)\n        edgePaint.color = 0xFF612908.toInt()\n        edgePaint.strokeWidth = dp(1f)\n        roundRect(canvas, content, edgePaint)\n        drawMark(canvas, 0xFF321605.toInt())')
+    from ui_italiano import apply_ui
+    apply_ui(java, read, replace, changes)
     gradle = root / "android/app/build.gradle.kts"
     replace(gradle, 'applicationId = "com.voicerewriter"',
         'applicationId = "it.giacmartino.openwispr.plus.next"')
@@ -685,7 +687,15 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(''')
     strings = root / "android/app/src/main/res/values/strings.xml"
     for key in ["app_name", "process_text_label"]:
         replace(strings, f'<string name="{key}">OpenWispr</string>',
-            f'<string name="{key}">OpenWispr Plus 9</string>')
+            f'<string name="{key}">OpenWispr Plus {args.revision}</string>')
+    for old,new in {
+        "Dictation":"Dettatura",
+        r"On \u00b7 tap to turn off":"Attiva · tocca per disattivare",
+        r"Off \u00b7 tap for Settings":"Disattivata · tocca per le impostazioni",
+        r"Dictation off. Banking apps should work now. Turn it back on in Settings \u203a Accessibility \u203a OpenWispr.":"Dettatura disattivata. Riattivala in Impostazioni › Accessibilità › OpenWispr.",
+        "Lets OpenWispr show the dictation bubble when you tap a text field, and type dictated and rewritten text directly into it.":"Consente a OpenWispr di mostrare la bolla e inserire il testo dettato nel campo attivo."
+    }.items():
+        replace(strings, ">"+old+"</string>", ">"+new+"</string>")
     for source in sorted((HERE / "src").glob("*")):
         if source.suffix not in (".java", ".kt"): continue
         dest = java / source.name

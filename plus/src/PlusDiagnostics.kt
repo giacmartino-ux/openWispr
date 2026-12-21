@@ -75,10 +75,11 @@ class PlusDiagnosticsActivity : ComponentActivity() {
             OpenWisprTheme {
                 LaunchedEffect(Unit) { while (true) { PlusDiagnostics.expire(); delay(1000L) } }
                 Surface(Modifier.fillMaxSize()) {
-                    SelectionContainer { Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+                    val scroll=rememberScrollState()
+                    SelectionContainer { Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(scroll).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Diagnostica dettatura", style = MaterialTheme.typography.headlineSmall)
-                        PlusReview()
+                        Text("Laboratorio dettatura", style = MaterialTheme.typography.headlineSmall)
+                        PlusReview(scroll)
                         TextButton(onClick = { finish() }) { Text("Indietro") }
                     } }
                 }
