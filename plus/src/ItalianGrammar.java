@@ -52,7 +52,11 @@ public final class ItalianGrammar {
         mapped("(\\b"+TRIGGER+"\\h+che\\h+loro\\h+(?:non\\h+)?)",PLURAL),
         mapped(PREFIX,SINGULAR),
         mapped("(\\b(?:in modo\\h+che|affinché|così\\h+che)\\h+(?:"+SUBJECT+"|loro)\\h+(?:non\\h+)?)",PLURAL),
-        mapped("(\\b"+SUBJECT+"(?:\\h+che\\h+(?:ho|hai|ha|abbiamo|avete|hanno)\\h+[\\p{L}]+(?:ato|uto|ito))?\\h+(?:non\\h+)?)",AGREEMENT),
+        // Only a sentence-initial plural subject, not a plural object of an infinitive
+        // ("Aiutare le persone è importante") or a left-dislocated complement.
+        new Rule("((?:^|[.!?]\\s+)"+SUBJECT+"(?:\\h+che\\h+(?:ho|hai|ha|abbiamo|avete|hanno)\\h+[\\p{L}]+(?:ato|uto|ito))?\\h+(?:non\\h+)?)"
+            +"("+alternatives(AGREEMENT)+")(?![\\p{L}\\p{M}\\p{N}])(?!\\h+(?:meglio|peggio|bene|male|necessario|importante|giusto|sbagliato|possibile|impossibile|utile|inutile|facile|difficile|vietato|obbligatorio|il caso)\\b)",
+            m->m.group(1)+caseLike(m.group(2),AGREEMENT.get(m.group(2).toLowerCase(Locale.ROOT))),true),
         new Rule("\\b(un)\\h+(amica|idea|occasione|esperienza|ora|isola|emozione|iniziativa|opportunità|esigenza|abitudine)\\b",
             m -> m.group(1)+"'"+m.group(2),true),
         new Rule("\\b(un)['’]\\h*(uomo|amico|anno|attimo|esempio|errore|oggetto|ufficio|incontro|evento)\\b",

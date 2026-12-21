@@ -133,6 +133,9 @@ public final class FormatterCheck {
         test("Spero che funzioni.",ItalianGrammar.repair("Spero che funziona."));
         test("Credo che tu abbia ragione.",ItalianGrammar.repair("Credo che tu hai ragione."));
         test("Le persone sono felici.",ItalianGrammar.repair("Le persone è felici."));
+        test("Aiutare le persone è importante.",ItalianGrammar.repair("Aiutare le persone è importante."));
+        test("Le persone è meglio ascoltarle.",ItalianGrammar.repair("Le persone è meglio ascoltarle."));
+        test("Ho visto i ragazzi. Le persone sono felici.",ItalianGrammar.repair("Ho visto i ragazzi. Le persone è felici."));
         test("In modo che le cose possano scorrere.",ItalianGrammar.repair("In modo che le cose possono scorrere."));
         test("Ho un'amica e un amico.",ItalianGrammar.repair("Ho un amica e un'amico."));
         test("Sono nato il 09/06/63.",ItalianGrammar.repair("Sono nato il 09 06 63."));
